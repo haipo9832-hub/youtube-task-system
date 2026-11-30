@@ -32,455 +32,541 @@
       </div>
     </header>
 
+    <nav class="admin-tabs" aria-label="Menu quản trị">
+      <a href="/admin?tab=stats&range=<%= range %>" class="admin-tab <%= activeTab === 'stats' ? 'active' : '' %>">Thống kê</a>
+      <a href="/admin?tab=channels" class="admin-tab <%= activeTab === 'channels' ? 'active' : '' %>">Kênh YouTube (<%= channels.length %>)</a>
+      <a href="/admin?tab=links" class="admin-tab <%= activeTab === 'links' ? 'active' : '' %>">Link tải (<%= links.length %>)</a>
+      <a href="/admin?tab=tasks" class="admin-tab <%= activeTab === 'tasks' ? 'active' : '' %>">Kho nhiệm vụ (<%= tasks.length %>)</a>
+      <a href="/admin?tab=settings" class="admin-tab <%= activeTab === 'settings' ? 'active' : '' %>">Cài đặt &amp; Dữ liệu</a>
+    </nav>
+
     <% if (flash) { %>
-      <div class="alert alert-success"><%= flash %></div>
+      <div class="alert alert-success">
+        <span class="status-icon">✓</span>
+        <span><%= flash %></span>
+      </div>
     <% } %>
     <% if (flashErr) { %>
-      <div class="alert alert-error"><%= flashErr %></div>
+      <div class="alert alert-error">
+        <span class="status-icon">!</span>
+        <span><%= flashErr %></span>
+      </div>
     <% } %>
 
-    <!-- CÀI ĐẶT CHUNG & NHẬP BACKUP -->
-    <div class="admin-grid">
-      <section class="admin-panel">
-        <h2>1. Cài đặt chung</h2>
-        <form method="POST" action="/admin/settings">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-          <div class="form-group">
-            <label>Tiêu đề trang nhiệm vụ</label>
-            <input type="text" name="site_title" class="input-dark" value="<%= siteTitle %>" required />
-          </div>
-          <div class="form-group">
-            <label>Đổi mật khẩu Admin (để trống nếu giữ nguyên)</label>
-            <input type="password" name="new_password" class="input-dark" placeholder="Tối thiểu 6 ký tự..." />
-          </div>
-          <button type="submit" class="btn btn-glow btn-sm">Lưu cài đặt</button>
-        </form>
-      </section>
-
-      <section class="admin-panel">
-        <h2>2. Nhập Backup cấu hình (JSON)</h2>
-        <p style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">
-          Khôi phục Kênh, Link và Kho nhiệm vụ từ file backup đã xuất trước đó.
-        </p>
-        <form method="POST" action="/admin/backup/import?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data">
-          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-          <div class="form-group">
-            <input type="file" name="backup_file" accept=".json,application/json" class="input-dark" required />
-          </div>
-          <button type="submit" class="btn btn-secondary btn-sm">Nhập file Backup</button>
-        </form>
-      </section>
-    </div>
-
-    <!-- QUẢN LÝ KÊNH -->
-    <section class="admin-panel">
-      <h2>3. Quản lý Kênh YouTube</h2>
-      <form method="POST" action="/admin/channels" class="admin-grid" style="margin-bottom:14px;">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-        <input type="hidden" id="ch_id" name="id" value="" />
-        <div class="form-group">
-          <label>Tên kênh</label>
-          <input id="ch_name" type="text" name="name" class="input-dark" placeholder="VD: Kênh Công Nghệ" required />
+    <% if (activeTab === 'stats') { %>
+      <!-- TAB THỐNG KÊ -->
+      <div class="stats-toolbar">
+        <strong style="font-size:0.95rem; color:var(--text);">Bộ lọc thời gian:</strong>
+        <div class="filter-pills">
+          <a href="/admin?tab=stats&range=today" class="filter-pill <%= range === 'today' ? 'active' : '' %>">Hôm nay</a>
+          <a href="/admin?tab=stats&range=7d" class="filter-pill <%= range === '7d' ? 'active' : '' %>">7 ngày qua</a>
+          <a href="/admin?tab=stats&range=30d" class="filter-pill <%= range === '30d' ? 'active' : '' %>">30 ngày qua</a>
+          <a href="/admin?tab=stats&range=all" class="filter-pill <%= range === 'all' ? 'active' : '' %>">Tất cả</a>
         </div>
-        <div class="form-group">
-          <label>Link kênh YouTube</label>
-          <input id="ch_url" type="url" name="url" class="input-dark" placeholder="https://youtube.com/@..." />
-        </div>
-        <div class="form-group" style="display:flex; align-items:flex-end; gap:12px;">
-          <label style="display:flex; align-items:center; gap:6px; margin-bottom:10px; color:#0f172a;">
-            <input id="ch_active" type="checkbox" name="is_active" checked /> Đang bật
-          </label>
-          <button id="ch_submit" type="submit" class="btn btn-glow btn-sm">Thêm kênh</button>
-        </div>
-      </form>
-
-      <div class="table-wrap">
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Tên kênh</th>
-              <th>Link kênh</th>
-              <th>Trạng thái</th>
-              <th>Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% channels.forEach((c) => { %>
-              <tr>
-                <td>#<%= c.id %></td>
-                <td><strong><%= c.name %></strong></td>
-                <td><a href="<%= c.url %>" target="_blank" style="color:var(--accent); font-weight:600;"><%= c.url %></a></td>
-                <td>
-                  <span class="<%= c.is_active ? 'badge-on' : 'badge-off' %>">
-                    <%= c.is_active ? 'Đang bật' : 'Đã tắt' %>
-                  </span>
-                </td>
-                <td>
-                  <div class="inline-actions">
-                    <button
-                      type="button"
-                      class="btn btn-secondary btn-sm js-edit-channel"
-                      data-id="<%= c.id %>"
-                      data-name="<%= c.name %>"
-                      data-url="<%= c.url %>"
-                      data-active="<%= c.is_active %>"
-                    >Sửa</button>
-                    <form method="POST" action="/admin/channels/<%= c.id %>/toggle">
-                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                      <button type="submit" class="btn btn-secondary btn-sm"><%= c.is_active ? 'Tắt' : 'Bật' %></button>
-                    </form>
-                    <form method="POST" action="/admin/channels/<%= c.id %>/delete" class="js-confirm-delete">
-                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                      <button type="submit" class="btn btn-danger btn-sm">Xoá</button>
-                    </form>
-                  </div>
-                </td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
       </div>
-    </section>
 
-    <!-- QUẢN LÝ LINK (SLUG) -->
-    <section class="admin-panel">
-      <h2>4. Quản lý Link tải (Slug)</h2>
-      <form method="POST" action="/admin/links" style="margin-bottom:14px;">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-        <input type="hidden" id="lk_id" name="id" value="" />
-        <div class="admin-grid">
-          <div class="form-group">
-            <label>Slug (đường dẫn /go/&lt;slug&gt;)</label>
-            <input id="lk_slug" type="text" name="slug" class="input-dark" placeholder="vd: tai-tool-2026" required />
-          </div>
-          <div class="form-group">
-            <label>Tiêu đề hiển thị</label>
-            <input id="lk_title" type="text" name="title" class="input-dark" placeholder="VD: Bộ công cụ tối ưu..." />
-          </div>
-          <div class="form-group">
-            <label>Liên kết đích thật (chỉ hiện sau khi vượt xong)</label>
-            <input id="lk_target" type="url" name="target_url" class="input-dark" placeholder="https://drive.google.com/..." required />
-          </div>
-          <div class="form-group">
-            <label>Link vượt (VD: https://layma.net/xxxxx)</label>
-            <input id="lk_bypass" type="url" name="bypass_url" class="input-dark" placeholder="https://layma.net/xxxxx" required />
-          </div>
-          <div class="form-group">
-            <label>Thời gian chờ xem video (giây)</label>
-            <input id="lk_wait" type="number" name="wait_seconds" class="input-dark" value="45" min="0" required />
-          </div>
-          <div class="form-group">
-            <label>Thời gian vượt link tối thiểu (giây)</label>
-            <input id="lk_bypass_min" type="number" name="bypass_min_seconds" class="input-dark" value="10" min="0" required />
-          </div>
+      <% const overallRate = summary.visits > 0 ? ((summary.returnSuccess / summary.visits) * 100).toFixed(1) : '0.0'; %>
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Lượt vào</div>
+          <div class="kpi-value"><%= summary.visits %></div>
         </div>
-        <div style="display:flex; align-items:center; gap:14px;">
-          <label style="display:flex; align-items:center; gap:6px;">
-            <input id="lk_active" type="checkbox" name="is_active" checked /> Đang bật
-          </label>
-          <button id="lk_submit" type="submit" class="btn btn-glow btn-sm">Lưu Link</button>
+        <div class="kpi-card">
+          <div class="kpi-label">Nhập đúng code</div>
+          <div class="kpi-value"><%= summary.codeSuccess %></div>
         </div>
-      </form>
-
-      <div class="table-wrap">
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>Slug</th>
-              <th>Tiêu đề</th>
-              <th>Chờ (s)</th>
-              <th>Trạng thái</th>
-              <th>Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% links.forEach((l) => { %>
-              <tr>
-                <td><code>/go/<%= l.slug %></code></td>
-                <td><%= l.title %></td>
-                <td><%= l.wait_seconds %>s / vượt <%= l.bypass_min_seconds %>s</td>
-                <td>
-                  <span class="<%= l.is_active ? 'badge-on' : 'badge-off' %>">
-                    <%= l.is_active ? 'Đang bật' : 'Đã tắt' %>
-                  </span>
-                </td>
-                <td>
-                  <div class="inline-actions">
-                    <button
-                      type="button"
-                      class="btn btn-copy btn-sm js-copy-link"
-                      data-url="<%= baseUrl %>/go/<%= l.slug %>"
-                    >Copy link</button>
-                    <a href="/admin?link_id=<%= l.id %>" class="btn btn-secondary btn-sm">Xem kho NV</a>
-                    <button
-                      type="button"
-                      class="btn btn-secondary btn-sm js-edit-link"
-                      data-id="<%= l.id %>"
-                      data-slug="<%= l.slug %>"
-                      data-title="<%= l.title %>"
-                      data-target="<%= l.target_url %>"
-                      data-bypass="<%= l.bypass_url %>"
-                      data-wait="<%= l.wait_seconds %>"
-                      data-bypass-min="<%= l.bypass_min_seconds %>"
-                      data-active="<%= l.is_active %>"
-                    >Sửa</button>
-                    <form method="POST" action="/admin/links/<%= l.id %>/toggle">
-                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                      <button type="submit" class="btn btn-secondary btn-sm"><%= l.is_active ? 'Tắt' : 'Bật' %></button>
-                    </form>
-                    <form method="POST" action="/admin/links/<%= l.id %>/delete" class="js-confirm-delete">
-                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                      <button type="submit" class="btn btn-danger btn-sm">Xoá</button>
-                    </form>
-                  </div>
-                </td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
+        <div class="kpi-card">
+          <div class="kpi-label">Vượt link xong</div>
+          <div class="kpi-value"><%= summary.returnSuccess %></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Lượt bấm tải</div>
+          <div class="kpi-value"><%= summary.downloads %></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Tỉ lệ hoàn thành</div>
+          <div class="kpi-value" style="color:var(--accent);"><%= overallRate %>%</div>
+        </div>
       </div>
-    </section>
 
-    <!-- QUẢN LÝ KHO NHIỆM VỤ -->
-    <section class="admin-panel">
-      <h2>5. Quản lý Kho Nhiệm Vụ <%= selectedLinkId ? '(Đang lọc theo Link #' + selectedLinkId + ')' : '' %></h2>
-      <% if (selectedLinkId) { %>
-        <p style="margin-bottom:10px;"><a href="/admin" style="color:var(--accent); font-weight:600;">Xem tất cả nhiệm vụ</a></p>
-      <% } %>
-
-      <form method="POST" action="/admin/tasks?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data" style="margin-bottom:16px;">
-        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-        <input type="hidden" id="tk_id" name="id" value="" />
-        <div class="admin-grid">
-          <div class="form-group">
-            <label>Thuộc Link (Slug)</label>
-            <select id="tk_link_id" name="link_id" class="input-dark" required>
-              <% links.forEach((l) => { %>
-                <option value="<%= l.id %>" <%= selectedLinkId === l.id ? 'selected' : '' %>>
-                  /go/<%= l.slug %> - <%= l.title %>
-                </option>
+      <section class="admin-panel">
+        <h2>Thống kê theo Link (Slug)</h2>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Slug</th>
+                <th>Lượt vào</th>
+                <th>Được giao</th>
+                <th>Bấm hướng dẫn</th>
+                <th>Nhập đúng code</th>
+                <th>Vượt link xong</th>
+                <th>Lượt tải</th>
+                <th>Tỉ lệ hoàn thành</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% slugStats.forEach((s) => { %>
+                <% const rate = s.visits > 0 ? ((s.return_success / s.visits) * 100).toFixed(1) : '0.0'; %>
+                <tr>
+                  <td><code>/go/<%= s.slug %></code></td>
+                  <td><%= s.visits %></td>
+                  <td><%= s.assigned %></td>
+                  <td><%= s.guide_clicks %></td>
+                  <td><%= s.code_success %></td>
+                  <td><%= s.return_success %></td>
+                  <td><%= s.downloads %></td>
+                  <td><strong><%= rate %>%</strong></td>
+                </tr>
               <% }) %>
-            </select>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel">
+        <h2>Thống kê theo Kênh YouTube</h2>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Kênh</th>
+                <th>Được giao</th>
+                <th>Bấm hướng dẫn</th>
+                <th>Nhập đúng code</th>
+                <th>Vượt link xong</th>
+                <th>Lượt tải</th>
+                <th>Tỉ lệ hoàn thành</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% channelStats.forEach((c) => { %>
+                <% const rate = c.assigned > 0 ? ((c.return_success / c.assigned) * 100).toFixed(1) : '0.0'; %>
+                <tr>
+                  <td><strong><%= c.name %></strong></td>
+                  <td><%= c.assigned %></td>
+                  <td><%= c.guide_clicks %></td>
+                  <td><%= c.code_success %></td>
+                  <td><%= c.return_success %></td>
+                  <td><%= c.downloads %></td>
+                  <td><strong><%= rate %>%</strong></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel">
+        <h2>Thống kê theo từng Nhiệm vụ</h2>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Từ khoá</th>
+                <th>Slug / Kênh</th>
+                <th>Được giao</th>
+                <th>Bấm hướng dẫn</th>
+                <th>Nhập đúng code</th>
+                <th>Vượt link xong</th>
+                <th>Lượt tải</th>
+                <th>Tỉ lệ hoàn thành</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% taskStats.forEach((t) => { %>
+                <% const rate = t.assigned > 0 ? ((t.return_success / t.assigned) * 100).toFixed(1) : '0.0'; %>
+                <tr>
+                  <td><strong><%= t.keyword %></strong></td>
+                  <td><code>/go/<%= t.link_slug %></code> · <%= t.channel_name %></td>
+                  <td><%= t.assigned %></td>
+                  <td><%= t.guide_clicks %></td>
+                  <td><%= t.code_success %></td>
+                  <td><%= t.return_success %></td>
+                  <td><%= t.downloads %></td>
+                  <td><strong><%= rate %>%</strong></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    <% } %>
+
+    <% if (activeTab === 'channels') { %>
+      <!-- TAB QUẢN LÝ KÊNH -->
+      <section class="admin-panel">
+        <h2>Thêm / Sửa Kênh YouTube</h2>
+        <form method="POST" action="/admin/channels" class="admin-grid" style="margin-bottom:0;">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+          <input type="hidden" id="ch_id" name="id" value="" />
+          <div class="form-group">
+            <label>Tên kênh</label>
+            <input id="ch_name" type="text" name="name" class="input-dark" placeholder="VD: Kênh Công Nghệ" required />
           </div>
           <div class="form-group">
-            <label>Thuộc Kênh YouTube</label>
-            <select id="tk_channel_id" name="channel_id" class="input-dark" required>
+            <label>Link kênh YouTube</label>
+            <input id="ch_url" type="url" name="url" class="input-dark" placeholder="https://youtube.com/@..." />
+          </div>
+          <div class="form-group" style="display:flex; align-items:flex-end; gap:12px;">
+            <label style="display:flex; align-items:center; gap:6px; margin-bottom:10px; color:#0f172a;">
+              <input id="ch_active" type="checkbox" name="is_active" checked /> Đang bật
+            </label>
+            <button id="ch_submit" type="submit" class="btn btn-glow btn-sm">Thêm kênh</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="admin-panel">
+        <h2>Danh sách Kênh (<%= channels.length %>)</h2>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Tên kênh</th>
+                <th>Link kênh</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
               <% channels.forEach((c) => { %>
-                <option value="<%= c.id %>"><%= c.name %> <%= c.is_active ? '' : '(đang tắt)' %></option>
+                <tr>
+                  <td>#<%= c.id %></td>
+                  <td><strong><%= c.name %></strong></td>
+                  <td><a href="<%= c.url %>" target="_blank" style="color:var(--accent); font-weight:600;"><%= c.url %></a></td>
+                  <td>
+                    <span class="<%= c.is_active ? 'badge-on' : 'badge-off' %>">
+                      <%= c.is_active ? 'Đang bật' : 'Đã tắt' %>
+                    </span>
+                  </td>
+                  <td>
+                    <div class="inline-actions">
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-sm js-edit-channel"
+                        data-id="<%= c.id %>"
+                        data-name="<%= c.name %>"
+                        data-url="<%= c.url %>"
+                        data-active="<%= c.is_active %>"
+                      >Sửa</button>
+                      <form method="POST" action="/admin/channels/<%= c.id %>/toggle">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                        <button type="submit" class="btn btn-secondary btn-sm"><%= c.is_active ? 'Tắt' : 'Bật' %></button>
+                      </form>
+                      <form method="POST" action="/admin/channels/<%= c.id %>/delete" class="js-confirm-delete">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                        <button type="submit" class="btn btn-danger btn-sm">Xoá</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
               <% }) %>
-            </select>
-          </div>
-          <div class="form-group">
-            <label>Từ khoá tìm kiếm YouTube</label>
-            <input id="tk_keyword" type="text" name="keyword" class="input-dark" placeholder="VD: cach cai dat..." required />
-          </div>
-          <div class="form-group">
-            <label>Video ID (tùy chọn)</label>
-            <input id="tk_video_id" type="text" name="video_id" class="input-dark" placeholder="VD: dQw4w9WgXcQ" />
-          </div>
-          <div class="form-group">
-            <label>Upload ảnh minh hoạ có mũi tên đỏ</label>
-            <input type="file" name="image_file" accept="image/*" class="input-dark" />
-          </div>
-          <div class="form-group">
-            <label>Hoặc dán URL ảnh minh hoạ</label>
-            <input id="tk_image_url" type="text" name="image_url" class="input-dark" placeholder="https://... hoặc /uploads/..." />
-          </div>
-          <div class="form-group">
-            <label>Danh sách Code hợp lệ (cách nhau bằng dấu phẩy hoặc xuống dòng)</label>
-            <textarea id="tk_codes" name="valid_codes" rows="2" class="input-dark" placeholder="CODE1, CODE2" required></textarea>
-          </div>
-          <div class="form-group">
-            <label>Mốc thời gian gợi ý (VD: 02:15)</label>
-            <input id="tk_hint" type="text" name="hint_timestamp" class="input-dark" placeholder="02:15" />
-          </div>
-          <div class="form-group">
-            <label>Trọng số (Weight >= 1)</label>
-            <input id="tk_weight" type="number" name="weight" class="input-dark" value="1" min="1" />
-          </div>
-          <div class="form-group">
-            <label>Giới hạn lượt giao/ngày (0 = không giới hạn)</label>
-            <input id="tk_limit" type="number" name="daily_limit" class="input-dark" value="0" min="0" />
-          </div>
+            </tbody>
+          </table>
         </div>
-        <div style="display:flex; align-items:center; gap:14px;">
-          <label style="display:flex; align-items:center; gap:6px;">
-            <input id="tk_active" type="checkbox" name="is_active" checked /> Đang bật
-          </label>
-          <button id="tk_submit" type="submit" class="btn btn-glow btn-sm">Thêm nhiệm vụ</button>
+      </section>
+    <% } %>
+
+    <% if (activeTab === 'links') { %>
+      <!-- TAB QUẢN LÝ LINK (SLUG) -->
+      <section class="admin-panel">
+        <h2>Thêm / Sửa Link tải (Slug)</h2>
+        <form method="POST" action="/admin/links">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+          <input type="hidden" id="lk_id" name="id" value="" />
+          <div class="admin-grid">
+            <div class="form-group">
+              <label>Slug (đường dẫn /go/&lt;slug&gt;)</label>
+              <input id="lk_slug" type="text" name="slug" class="input-dark" placeholder="vd: tai-tool-2026" required />
+            </div>
+            <div class="form-group">
+              <label>Tiêu đề hiển thị</label>
+              <input id="lk_title" type="text" name="title" class="input-dark" placeholder="VD: Bộ công cụ tối ưu..." />
+            </div>
+            <div class="form-group">
+              <label>Liên kết đích thật (chỉ hiện sau khi vượt xong)</label>
+              <input id="lk_target" type="url" name="target_url" class="input-dark" placeholder="https://drive.google.com/..." required />
+            </div>
+            <div class="form-group">
+              <label>Link vượt (VD: https://layma.net/xxxxx)</label>
+              <input id="lk_bypass" type="url" name="bypass_url" class="input-dark" placeholder="https://layma.net/xxxxx" required />
+            </div>
+            <div class="form-group">
+              <label>Thời gian chờ xem video (giây)</label>
+              <input id="lk_wait" type="number" name="wait_seconds" class="input-dark" value="45" min="0" required />
+            </div>
+            <div class="form-group">
+              <label>Thời gian vượt link tối thiểu (giây)</label>
+              <input id="lk_bypass_min" type="number" name="bypass_min_seconds" class="input-dark" value="10" min="0" required />
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:14px;">
+            <label style="display:flex; align-items:center; gap:6px;">
+              <input id="lk_active" type="checkbox" name="is_active" checked /> Đang bật
+            </label>
+            <button id="lk_submit" type="submit" class="btn btn-glow btn-sm">Lưu Link</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="admin-panel">
+        <h2>Danh sách Link (<%= links.length %>)</h2>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>Slug</th>
+                <th>Tiêu đề</th>
+                <th>Chờ (s)</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% links.forEach((l) => { %>
+                <tr>
+                  <td><code>/go/<%= l.slug %></code></td>
+                  <td><%= l.title %></td>
+                  <td><%= l.wait_seconds %>s / vượt <%= l.bypass_min_seconds %>s</td>
+                  <td>
+                    <span class="<%= l.is_active ? 'badge-on' : 'badge-off' %>">
+                      <%= l.is_active ? 'Đang bật' : 'Đã tắt' %>
+                    </span>
+                  </td>
+                  <td>
+                    <div class="inline-actions">
+                      <button
+                        type="button"
+                        class="btn btn-copy btn-sm js-copy-link"
+                        data-url="<%= baseUrl %>/go/<%= l.slug %>"
+                      >Copy link</button>
+                      <a href="/admin?tab=tasks&link_id=<%= l.id %>" class="btn btn-secondary btn-sm">Xem kho NV</a>
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-sm js-edit-link"
+                        data-id="<%= l.id %>"
+                        data-slug="<%= l.slug %>"
+                        data-title="<%= l.title %>"
+                        data-target="<%= l.target_url %>"
+                        data-bypass="<%= l.bypass_url %>"
+                        data-wait="<%= l.wait_seconds %>"
+                        data-bypass-min="<%= l.bypass_min_seconds %>"
+                        data-active="<%= l.is_active %>"
+                      >Sửa</button>
+                      <form method="POST" action="/admin/links/<%= l.id %>/toggle">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                        <button type="submit" class="btn btn-secondary btn-sm"><%= l.is_active ? 'Tắt' : 'Bật' %></button>
+                      </form>
+                      <form method="POST" action="/admin/links/<%= l.id %>/delete" class="js-confirm-delete">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                        <button type="submit" class="btn btn-danger btn-sm">Xoá</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
         </div>
-      </form>
+      </section>
+    <% } %>
 
-      <div class="table-wrap">
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>Ảnh</th>
-              <th>Slug</th>
-              <th>Kênh</th>
-              <th>Từ khoá</th>
-              <th>Codes</th>
-              <th>Mốc</th>
-              <th>Trọng số / Limit</th>
-              <th>Trạng thái</th>
-              <th>Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% tasks.forEach((t) => { %>
-              <tr>
-                <td><img src="<%= t.image_url %>" alt="thumb" class="thumb-preview" /></td>
-                <td><code>/go/<%= t.link_slug %></code></td>
-                <td><%= t.channel_name %></td>
-                <td><strong><%= t.keyword %></strong></td>
-                <td><code><%= (t.valid_codes || []).join(', ') %></code></td>
-                <td><%= t.hint_timestamp || '-' %></td>
-                <td>W:<%= t.weight %> / L:<%= t.daily_limit === 0 ? '∞' : t.daily_limit %></td>
-                <td>
-                  <span class="<%= t.is_active ? 'badge-on' : 'badge-off' %>">
-                    <%= t.is_active ? 'Bật' : 'Tắt' %>
-                  </span>
-                </td>
-                <td>
-                  <div class="inline-actions">
-                    <button
-                      type="button"
-                      class="btn btn-secondary btn-sm js-edit-task"
-                      data-id="<%= t.id %>"
-                      data-link-id="<%= t.link_id %>"
-                      data-channel-id="<%= t.channel_id %>"
-                      data-keyword="<%= t.keyword %>"
-                      data-image-url="<%= t.image_url %>"
-                      data-video-id="<%= t.video_id %>"
-                      data-codes="<%= (t.valid_codes || []).join(', ') %>"
-                      data-hint="<%= t.hint_timestamp %>"
-                      data-weight="<%= t.weight %>"
-                      data-limit="<%= t.daily_limit %>"
-                      data-active="<%= t.is_active %>"
-                    >Sửa</button>
-                    <form method="POST" action="/admin/tasks/<%= t.id %>/toggle">
-                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                      <button type="submit" class="btn btn-secondary btn-sm"><%= t.is_active ? 'Tắt' : 'Bật' %></button>
-                    </form>
-                    <form method="POST" action="/admin/tasks/<%= t.id %>/delete" class="js-confirm-delete">
-                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                      <button type="submit" class="btn btn-danger btn-sm">Xoá</button>
-                    </form>
-                  </div>
-                </td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
-      </div>
-    </section>
+    <% if (activeTab === 'tasks') { %>
+      <!-- TAB QUẢN LÝ KHO NHIỆM VỤ -->
+      <section class="admin-panel">
+        <h2>Thêm / Sửa Nhiệm Vụ <%= selectedLinkId ? '(Đang lọc theo Link #' + selectedLinkId + ')' : '' %></h2>
+        <% if (selectedLinkId) { %>
+          <p style="margin-bottom:10px;"><a href="/admin?tab=tasks" style="color:var(--accent); font-weight:600;">Xem tất cả nhiệm vụ</a></p>
+        <% } %>
 
-    <!-- THỐNG KÊ THEO SLUG -->
-    <section class="admin-panel">
-      <h2>6. Thống kê theo Link (Slug)</h2>
-      <div class="table-wrap">
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>Slug</th>
-              <th>Lượt vào</th>
-              <th>Được giao</th>
-              <th>Bấm hướng dẫn</th>
-              <th>Nhập đúng code</th>
-              <th>Vượt link xong</th>
-              <th>Lượt tải</th>
-              <th>Tỉ lệ hoàn thành</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% slugStats.forEach((s) => { %>
-              <% const rate = s.visits > 0 ? ((s.return_success / s.visits) * 100).toFixed(1) : '0.0'; %>
-              <tr>
-                <td><code>/go/<%= s.slug %></code></td>
-                <td><%= s.visits %></td>
-                <td><%= s.assigned %></td>
-                <td><%= s.guide_clicks %></td>
-                <td><%= s.code_success %></td>
-                <td><%= s.return_success %></td>
-                <td><%= s.downloads %></td>
-                <td><strong><%= rate %>%</strong></td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
-      </div>
-    </section>
+        <form method="POST" action="/admin/tasks?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+          <input type="hidden" id="tk_id" name="id" value="" />
+          <div class="admin-grid">
+            <div class="form-group">
+              <label>Thuộc Link (Slug)</label>
+              <select id="tk_link_id" name="link_id" class="input-dark" required>
+                <% links.forEach((l) => { %>
+                  <option value="<%= l.id %>" <%= selectedLinkId === l.id ? 'selected' : '' %>>
+                    /go/<%= l.slug %> <%= l.title ? '- ' + l.title : '' %>
+                  </option>
+                <% }) %>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Thuộc Kênh YouTube</label>
+              <select id="tk_channel_id" name="channel_id" class="input-dark" required>
+                <% channels.forEach((c) => { %>
+                  <option value="<%= c.id %>"><%= c.name %> <%= c.is_active ? '' : '(đang tắt)' %></option>
+                <% }) %>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Từ khoá tìm kiếm YouTube</label>
+              <input id="tk_keyword" type="text" name="keyword" class="input-dark" placeholder="VD: cach cai dat..." required />
+            </div>
+            <div class="form-group">
+              <label>Video ID (tùy chọn)</label>
+              <input id="tk_video_id" type="text" name="video_id" class="input-dark" placeholder="VD: dQw4w9WgXcQ" />
+            </div>
+            <div class="form-group">
+              <label>Upload ảnh minh hoạ có mũi tên đỏ</label>
+              <input type="file" name="image_file" accept="image/*" class="input-dark" />
+            </div>
+            <div class="form-group">
+              <label>Hoặc dán URL ảnh minh hoạ (khuyên dùng trên Render Free)</label>
+              <input id="tk_image_url" type="text" name="image_url" class="input-dark" placeholder="https://... hoặc /uploads/..." />
+            </div>
+            <div class="form-group">
+              <label>Danh sách Code hợp lệ (cách nhau bằng dấu phẩy hoặc xuống dòng)</label>
+              <textarea id="tk_codes" name="valid_codes" rows="2" class="input-dark" placeholder="CODE1, CODE2" required></textarea>
+            </div>
+            <div class="form-group">
+              <label>Mốc thời gian gợi ý (VD: 02:15)</label>
+              <input id="tk_hint" type="text" name="hint_timestamp" class="input-dark" placeholder="02:15" />
+            </div>
+            <div class="form-group">
+              <label>Trọng số (Weight >= 1)</label>
+              <input id="tk_weight" type="number" name="weight" class="input-dark" value="1" min="1" />
+            </div>
+            <div class="form-group">
+              <label>Giới hạn lượt giao/ngày (0 = không giới hạn)</label>
+              <input id="tk_limit" type="number" name="daily_limit" class="input-dark" value="0" min="0" />
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:14px;">
+            <label style="display:flex; align-items:center; gap:6px;">
+              <input id="tk_active" type="checkbox" name="is_active" checked /> Đang bật
+            </label>
+            <button id="tk_submit" type="submit" class="btn btn-glow btn-sm">Thêm nhiệm vụ</button>
+          </div>
+        </form>
+      </section>
 
-    <!-- THỐNG KÊ THEO KÊNH -->
-    <section class="admin-panel">
-      <h2>7. Thống kê theo Kênh YouTube</h2>
-      <div class="table-wrap">
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>Kênh</th>
-              <th>Được giao</th>
-              <th>Bấm hướng dẫn</th>
-              <th>Nhập đúng code</th>
-              <th>Vượt link xong</th>
-              <th>Lượt tải</th>
-              <th>Tỉ lệ hoàn thành</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% channelStats.forEach((c) => { %>
-              <% const rate = c.assigned > 0 ? ((c.return_success / c.assigned) * 100).toFixed(1) : '0.0'; %>
+      <section class="admin-panel">
+        <h2>Kho Nhiệm Vụ (<%= tasks.length %>)</h2>
+        <div class="table-wrap">
+          <table class="admin-table">
+            <thead>
               <tr>
-                <td><strong><%= c.name %></strong></td>
-                <td><%= c.assigned %></td>
-                <td><%= c.guide_clicks %></td>
-                <td><%= c.code_success %></td>
-                <td><%= c.return_success %></td>
-                <td><%= c.downloads %></td>
-                <td><strong><%= rate %>%</strong></td>
+                <th>Ảnh</th>
+                <th>Slug</th>
+                <th>Kênh</th>
+                <th>Từ khoá</th>
+                <th>Codes</th>
+                <th>Mốc</th>
+                <th>Trọng số / Limit</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
               </tr>
-            <% }) %>
-          </tbody>
-        </table>
-      </div>
-    </section>
+            </thead>
+            <tbody>
+              <% tasks.forEach((t) => { %>
+                <tr>
+                  <td><img src="<%= t.image_url %>" alt="thumb" class="thumb-preview" /></td>
+                  <td><code>/go/<%= t.link_slug %></code></td>
+                  <td><%= t.channel_name %></td>
+                  <td><strong><%= t.keyword %></strong></td>
+                  <td><code><%= (t.valid_codes || []).join(', ') %></code></td>
+                  <td><%= t.hint_timestamp || '-' %></td>
+                  <td>W:<%= t.weight %> / L:<%= t.daily_limit === 0 ? '∞' : t.daily_limit %></td>
+                  <td>
+                    <span class="<%= t.is_active ? 'badge-on' : 'badge-off' %>">
+                      <%= t.is_active ? 'Bật' : 'Tắt' %>
+                    </span>
+                  </td>
+                  <td>
+                    <div class="inline-actions">
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-sm js-edit-task"
+                        data-id="<%= t.id %>"
+                        data-link-id="<%= t.link_id %>"
+                        data-channel-id="<%= t.channel_id %>"
+                        data-keyword="<%= t.keyword %>"
+                        data-image-url="<%= t.image_url %>"
+                        data-video-id="<%= t.video_id %>"
+                        data-codes="<%= (t.valid_codes || []).join(', ') %>"
+                        data-hint="<%= t.hint_timestamp %>"
+                        data-weight="<%= t.weight %>"
+                        data-limit="<%= t.daily_limit %>"
+                        data-active="<%= t.is_active %>"
+                      >Sửa</button>
+                      <form method="POST" action="/admin/tasks/<%= t.id %>/toggle">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                        <button type="submit" class="btn btn-secondary btn-sm"><%= t.is_active ? 'Tắt' : 'Bật' %></button>
+                      </form>
+                      <form method="POST" action="/admin/tasks/<%= t.id %>/delete" class="js-confirm-delete">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                        <button type="submit" class="btn btn-danger btn-sm">Xoá</button>
+                      </form>
+                    </div>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    <% } %>
 
-    <!-- THỐNG KÊ THEO NHIỆM VỤ -->
-    <section class="admin-panel">
-      <h2>8. Thống kê theo từng Nhiệm vụ</h2>
-      <div class="table-wrap">
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>Từ khoá</th>
-              <th>Slug / Kênh</th>
-              <th>Được giao</th>
-              <th>Bấm hướng dẫn</th>
-              <th>Nhập đúng code</th>
-              <th>Vượt link xong</th>
-              <th>Lượt tải</th>
-              <th>Tỉ lệ hoàn thành</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% taskStats.forEach((t) => { %>
-              <% const rate = t.assigned > 0 ? ((t.return_success / t.assigned) * 100).toFixed(1) : '0.0'; %>
-              <tr>
-                <td><strong><%= t.keyword %></strong></td>
-                <td><code>/go/<%= t.link_slug %></code> · <%= t.channel_name %></td>
-                <td><%= t.assigned %></td>
-                <td><%= t.guide_clicks %></td>
-                <td><%= t.code_success %></td>
-                <td><%= t.return_success %></td>
-                <td><%= t.downloads %></td>
-                <td><strong><%= rate %>%</strong></td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
+    <% if (activeTab === 'settings') { %>
+      <!-- TAB CÀI ĐẶT & DỮ LIỆU -->
+      <div class="admin-grid">
+        <section class="admin-panel">
+          <h2>Cài đặt chung</h2>
+          <form method="POST" action="/admin/settings">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+            <div class="form-group">
+              <label>Tiêu đề trang nhiệm vụ</label>
+              <input type="text" name="site_title" class="input-dark" value="<%= siteTitle %>" required />
+            </div>
+            <div class="form-group">
+              <label>Đổi mật khẩu Admin (để trống nếu giữ nguyên)</label>
+              <input type="password" name="new_password" class="input-dark" placeholder="Tối thiểu 6 ký tự..." />
+            </div>
+            <button type="submit" class="btn btn-glow btn-sm">Lưu cài đặt</button>
+          </form>
+        </section>
+
+        <section class="admin-panel">
+          <h2>Nhập Backup cấu hình (JSON)</h2>
+          <p style="font-size:0.86rem; color:var(--muted); margin-bottom:12px;">
+            Khôi phục Kênh, Link và Kho nhiệm vụ từ file backup đã xuất trước đó.
+          </p>
+          <form method="POST" action="/admin/backup/import?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+            <div class="form-group">
+              <input type="file" name="backup_file" accept=".json,application/json" class="input-dark" required />
+            </div>
+            <button type="submit" class="btn btn-secondary btn-sm">Nhập file Backup</button>
+          </form>
+        </section>
+
+        <section class="admin-panel">
+          <h2>Dọn dữ liệu log cũ (Giữ DB nhẹ)</h2>
+          <p style="font-size:0.86rem; color:var(--muted); margin-bottom:12px;">
+            Hiện có: <strong><%= dbCounts.events_count %></strong> log sự kiện ·
+            <strong><%= dbCounts.keys_count %></strong> session keys ·
+            <strong><%= dbCounts.assignments_count %></strong> assignments.
+          </p>
+          <form method="POST" action="/admin/cleanup">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+            <div class="form-group">
+              <label>Xoá log sự kiện cũ hơn</label>
+              <select name="days" class="input-dark">
+                <option value="30" selected>30 ngày (Khuyên dùng)</option>
+                <option value="7">7 ngày</option>
+                <option value="90">90 ngày</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-danger btn-sm">Dọn dữ liệu cũ ngay</button>
+          </form>
+        </section>
       </div>
-    </section>
+    <% } %>
   </div>
 
   <script src="/js/admin.js"></script>

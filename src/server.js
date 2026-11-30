@@ -92,4 +92,16 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, () => {
   console.log(`[Server] Đang chạy tại cổng ${PORT} (${process.env.NODE_ENV || 'development'})`);
+
+  // Tự động dọn session_keys và assignments hết hạn lâu ngày để giữ DB nhẹ
+  const cleanupExpired = async () => {
+    try {
+      await pool.query("DELETE FROM session_keys WHERE expires_at < NOW() - INTERVAL '7 days'");
+      await pool.query("DELETE FROM assignments WHERE expires_at < NOW() - INTERVAL '14 days'");
+    } catch (err) {
+      console.error('[Cleanup] Lỗi dọn dữ liệu hết hạn:', err.message);
+    }
+  };
+  setTimeout(cleanupExpired, 30 * 1000);
+  setInterval(cleanupExpired, 24 * 60 * 60 * 1000);
 });

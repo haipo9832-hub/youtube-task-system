@@ -116,75 +116,120 @@ router.post('/logout', requireAdmin, verifyCsrf, (req, res) => {
   });
 });
 
+function adminRedirect(res, { tab = 'stats', msg = '', err = '', extra = '' } = {}) {
+  const params = new URLSearchParams();
+  if (tab) params.set('tab', tab);
+  if (msg) params.set('msg', msg);
+  if (err) params.set('err', err);
+  let qs = params.toString();
+  if (extra) qs += (qs ? '&' : '') + extra;
+  return res.redirect('/admin' + (qs ? '?' + qs : ''));
+}
+
 router.get('/', requireAdmin, async (req, res) => {
   const csrfToken = ensureCsrfToken(req, res);
   const siteTitle = await getSetting('site_title', 'HỆ THỐNG SEO YOUTUBE');
   const baseUrl = (process.env.BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
   const selectedLinkId = req.query.link_id ? Number(req.query.link_id) : null;
+  const activeTab = ['stats', 'channels', 'links', 'tasks', 'settings'].includes(req.query.tab)
+    ? req.query.tab
+    : 'stats';
+  const range = ['today', '7d', '30d', 'all'].includes(req.query.range) ? req.query.range : '7d';
   const flash = req.query.msg || '';
   const flashErr = req.query.err || '';
 
-  const [channelsRes, linksRes, tasksRes, slugStatsRes, channelStatsRes, taskStatsRes] = await Promise.all([
-    pool.query('SELECT * FROM channels ORDER BY id DESC'),
-    pool.query('SELECT * FROM links ORDER BY id DESC'),
-    pool.query(
-      `SELECT t.*, c.name AS channel_name, l.slug AS link_slug
-       FROM tasks_pool t
-       INNER JOIN channels c ON c.id = t.channel_id
-       INNER JOIN links l ON l.id = t.link_id
-       ${selectedLinkId ? 'WHERE t.link_id = $1' : ''}
-       ORDER BY t.id DESC`,
-      selectedLinkId ? [selectedLinkId] : []
-    ),
-    pool.query(`
-      SELECT
-        l.id, l.slug, l.title, l.is_active,
-        COUNT(e.id) FILTER (WHERE e.event_type = 'visit')::int AS visits,
-        COUNT(e.id) FILTER (WHERE e.event_type IN ('assigned', 'reroll'))::int AS assigned,
-        COUNT(e.id) FILTER (WHERE e.event_type = 'guide_click')::int AS guide_clicks,
-        COUNT(e.id) FILTER (WHERE e.event_type = 'code_success')::int AS code_success,
-        COUNT(e.id) FILTER (WHERE e.event_type = 'return_success')::int AS return_success,
-        COUNT(e.id) FILTER (WHERE e.event_type = 'download')::int AS downloads
-      FROM links l
-      LEFT JOIN events e ON e.link_id = l.id
-      GROUP BY l.id
-      ORDER BY l.id DESC
-    `),
-    pool.query(`
-      SELECT
-        c.id, c.name, c.is_active,
-        COUNT(e.id) FILTER (WHERE e.event_type IN ('assigned', 'reroll'))::int AS assigned,
-        COUNT(e.id) FILTER (WHERE e.event_type = 'guide_click')::int AS guide_clicks,
-        COUNT(e.id) FILTER (WHERE e.event_type = 'code_success')::int AS code_success,
-        COUNT(e.id) FILTER (WHERE e.event_type = 'return_success')::int AS return_success,
-        COUNT(e.id) FILTER (WHERE e.event_type = 'download')::int AS downloads
-      FROM channels c
-      LEFT JOIN events e ON e.channel_id = c.id
-      GROUP BY c.id
-      ORDER BY c.id DESC
-    `),
-    pool.query(`
-      SELECT
-        t.id, t.keyword, t.is_active, l.slug AS link_slug, c.name AS channel_name,
-        COUNT(e.id) FILTER (WHERE e.event_type IN ('assigned', 'reroll'))::int AS assigned,
-        COUNT(e.id) FILTER (WHERE e.event_type = 'guide_click')::int AS guide_clicks,
-        COUNT(e.id) FILTER (WHERE e.event_type = 'code_success')::int AS code_success,
-        COUNT(e.id) FILTER (WHERE e.event_type = 'return_success')::int AS return_success,
-        COUNT(e.id) FILTER (WHERE e.event_type = 'download')::int AS downloads
-      FROM tasks_pool t
-      INNER JOIN links l ON l.id = t.link_id
-      INNER JOIN channels c ON c.id = t.channel_id
-      LEFT JOIN events e ON e.task_id = t.id
-      GROUP BY t.id, l.slug, c.name
-      ORDER BY t.id DESC
-      LIMIT 100
-    `),
-  ]);
+  let eventTimeFilter = '';
+  if (range === 'today') {
+    eventTimeFilter = 'AND e.created_at >= CURRENT_DATE';
+  } else if (range === '7d') {
+    eventTimeFilter = "AND e.created_at >= NOW() - INTERVAL '7 days'";
+  } else if (range === '30d') {
+    eventTimeFilter = "AND e.created_at >= NOW() - INTERVAL '30 days'";
+  }
+
+  const [channelsRes, linksRes, tasksRes, slugStatsRes, channelStatsRes, taskStatsRes, dbCountsRes] =
+    await Promise.all([
+      pool.query('SELECT * FROM channels ORDER BY id DESC'),
+      pool.query('SELECT * FROM links ORDER BY id DESC'),
+      pool.query(
+        `SELECT t.*, c.name AS channel_name, l.slug AS link_slug
+         FROM tasks_pool t
+         INNER JOIN channels c ON c.id = t.channel_id
+         INNER JOIN links l ON l.id = t.link_id
+         ${selectedLinkId ? 'WHERE t.link_id = $1' : ''}
+         ORDER BY t.id DESC`,
+        selectedLinkId ? [selectedLinkId] : []
+      ),
+      pool.query(`
+        SELECT
+          l.id, l.slug, l.title, l.is_active,
+          COUNT(e.id) FILTER (WHERE e.event_type = 'visit' ${eventTimeFilter})::int AS visits,
+          COUNT(e.id) FILTER (WHERE e.event_type IN ('assigned', 'reroll') ${eventTimeFilter})::int AS assigned,
+          COUNT(e.id) FILTER (WHERE e.event_type = 'guide_click' ${eventTimeFilter})::int AS guide_clicks,
+          COUNT(e.id) FILTER (WHERE e.event_type = 'code_success' ${eventTimeFilter})::int AS code_success,
+          COUNT(e.id) FILTER (WHERE e.event_type = 'return_success' ${eventTimeFilter})::int AS return_success,
+          COUNT(e.id) FILTER (WHERE e.event_type = 'download' ${eventTimeFilter})::int AS downloads
+        FROM links l
+        LEFT JOIN events e ON e.link_id = l.id
+        GROUP BY l.id
+        ORDER BY l.id DESC
+      `),
+      pool.query(`
+        SELECT
+          c.id, c.name, c.is_active,
+          COUNT(e.id) FILTER (WHERE e.event_type IN ('assigned', 'reroll') ${eventTimeFilter})::int AS assigned,
+          COUNT(e.id) FILTER (WHERE e.event_type = 'guide_click' ${eventTimeFilter})::int AS guide_clicks,
+          COUNT(e.id) FILTER (WHERE e.event_type = 'code_success' ${eventTimeFilter})::int AS code_success,
+          COUNT(e.id) FILTER (WHERE e.event_type = 'return_success' ${eventTimeFilter})::int AS return_success,
+          COUNT(e.id) FILTER (WHERE e.event_type = 'download' ${eventTimeFilter})::int AS downloads
+        FROM channels c
+        LEFT JOIN events e ON e.channel_id = c.id
+        GROUP BY c.id
+        ORDER BY c.id DESC
+      `),
+      pool.query(`
+        SELECT
+          t.id, t.keyword, t.is_active, l.slug AS link_slug, c.name AS channel_name,
+          COUNT(e.id) FILTER (WHERE e.event_type IN ('assigned', 'reroll') ${eventTimeFilter})::int AS assigned,
+          COUNT(e.id) FILTER (WHERE e.event_type = 'guide_click' ${eventTimeFilter})::int AS guide_clicks,
+          COUNT(e.id) FILTER (WHERE e.event_type = 'code_success' ${eventTimeFilter})::int AS code_success,
+          COUNT(e.id) FILTER (WHERE e.event_type = 'return_success' ${eventTimeFilter})::int AS return_success,
+          COUNT(e.id) FILTER (WHERE e.event_type = 'download' ${eventTimeFilter})::int AS downloads
+        FROM tasks_pool t
+        INNER JOIN links l ON l.id = t.link_id
+        INNER JOIN channels c ON c.id = t.channel_id
+        LEFT JOIN events e ON e.task_id = t.id
+        GROUP BY t.id, l.slug, c.name
+        ORDER BY t.id DESC
+        LIMIT 100
+      `),
+      pool.query(`
+        SELECT
+          (SELECT COUNT(*)::int FROM events) AS events_count,
+          (SELECT COUNT(*)::int FROM session_keys) AS keys_count,
+          (SELECT COUNT(*)::int FROM assignments) AS assignments_count
+      `),
+    ]);
+
+  const summary = slugStatsRes.rows.reduce(
+    (acc, r) => {
+      acc.visits += r.visits;
+      acc.codeSuccess += r.code_success;
+      acc.returnSuccess += r.return_success;
+      acc.downloads += r.downloads;
+      return acc;
+    },
+    { visits: 0, codeSuccess: 0, returnSuccess: 0, downloads: 0 }
+  );
 
   res.render('admin', {
     siteTitle,
     baseUrl,
     csrfToken,
+    activeTab,
+    range,
+    summary,
+    dbCounts: dbCountsRes.rows[0] || { events_count: 0, keys_count: 0, assignments_count: 0 },
     channels: channelsRes.rows,
     links: linksRes.rows,
     tasks: tasksRes.rows,
@@ -207,16 +252,28 @@ router.post('/settings', requireAdmin, verifyCsrf, async (req, res) => {
     const hash = await bcrypt.hash(new_password.trim(), 10);
     await setSetting('admin_password_hash', hash);
   } else if (new_password && new_password.trim().length > 0 && new_password.trim().length < 6) {
-    return res.redirect('/admin?err=' + encodeURIComponent('Mật khẩu mới phải từ 6 ký tự trở lên.'));
+    return adminRedirect(res, { tab: 'settings', err: 'Mật khẩu mới phải từ 6 ký tự trở lên.' });
   }
-  res.redirect('/admin?msg=' + encodeURIComponent('Đã lưu cài đặt.'));
+  adminRedirect(res, { tab: 'settings', msg: 'Đã lưu cài đặt.' });
+});
+
+// === DỌN DỮ LIỆU LOG CŨ ===
+router.post('/cleanup', requireAdmin, verifyCsrf, async (req, res) => {
+  const days = [7, 30, 90].includes(Number(req.body.days)) ? Number(req.body.days) : 30;
+  const [evRes, skRes, asRes] = await Promise.all([
+    pool.query("DELETE FROM events WHERE created_at < NOW() - ($1 || ' days')::interval", [days]),
+    pool.query("DELETE FROM session_keys WHERE expires_at < NOW() - INTERVAL '1 day'"),
+    pool.query("DELETE FROM assignments WHERE expires_at < NOW() - INTERVAL '7 days'"),
+  ]);
+  const msg = `Đã dọn ${evRes.rowCount} log sự kiện (> ${days} ngày), ${skRes.rowCount} session_keys hết hạn và ${asRes.rowCount} assignments cũ.`;
+  adminRedirect(res, { tab: 'settings', msg });
 });
 
 // === QUẢN LÝ KÊNH ===
 router.post('/channels', requireAdmin, verifyCsrf, async (req, res) => {
   const { id, name, url, is_active } = req.body;
   if (!name || !name.trim()) {
-    return res.redirect('/admin?err=' + encodeURIComponent('Tên kênh không được để trống.'));
+    return adminRedirect(res, { tab: 'channels', err: 'Tên kênh không được để trống.' });
   }
   const active = is_active === 'on' || is_active === 'true' || is_active === '1';
 
@@ -225,26 +282,26 @@ router.post('/channels', requireAdmin, verifyCsrf, async (req, res) => {
       'UPDATE channels SET name = $1, url = $2, is_active = $3, updated_at = NOW() WHERE id = $4',
       [name.trim(), (url || '').trim(), active, Number(id)]
     );
-    return res.redirect('/admin?msg=' + encodeURIComponent('Đã cập nhật kênh.'));
+    return adminRedirect(res, { tab: 'channels', msg: 'Đã cập nhật kênh.' });
   }
 
   await pool.query(
     'INSERT INTO channels (name, url, is_active) VALUES ($1, $2, $3)',
     [name.trim(), (url || '').trim(), active]
   );
-  res.redirect('/admin?msg=' + encodeURIComponent('Đã thêm kênh mới.'));
+  adminRedirect(res, { tab: 'channels', msg: 'Đã thêm kênh mới.' });
 });
 
 router.post('/channels/:id/toggle', requireAdmin, verifyCsrf, async (req, res) => {
   await pool.query('UPDATE channels SET is_active = NOT is_active, updated_at = NOW() WHERE id = $1', [
     Number(req.params.id),
   ]);
-  res.redirect('/admin?msg=' + encodeURIComponent('Đã đổi trạng thái kênh.'));
+  adminRedirect(res, { tab: 'channels', msg: 'Đã đổi trạng thái kênh.' });
 });
 
 router.post('/channels/:id/delete', requireAdmin, verifyCsrf, async (req, res) => {
   await pool.query('DELETE FROM channels WHERE id = $1', [Number(req.params.id)]);
-  res.redirect('/admin?msg=' + encodeURIComponent('Đã xoá kênh.'));
+  adminRedirect(res, { tab: 'channels', msg: 'Đã xoá kênh.' });
 });
 
 // === QUẢN LÝ LINK (SLUG) ===
@@ -256,9 +313,10 @@ router.post('/links', requireAdmin, verifyCsrf, async (req, res) => {
     .replace(/[^a-z0-9-_]/g, '-');
 
   if (!cleanSlug || !isValidHttpUrl(target_url) || !isValidHttpUrl(bypass_url)) {
-    return res.redirect(
-      '/admin?err=' + encodeURIComponent('Slug, Liên kết đích và Link vượt phải hợp lệ (http/https).')
-    );
+    return adminRedirect(res, {
+      tab: 'links',
+      err: 'Slug, Liên kết đích và Link vượt phải hợp lệ (http/https).',
+    });
   }
 
   const waitSec = Math.max(0, parseInt(wait_seconds, 10) || 45);
@@ -274,7 +332,7 @@ router.post('/links', requireAdmin, verifyCsrf, async (req, res) => {
          WHERE id = $8`,
         [cleanSlug, (title || '').trim(), target_url.trim(), bypass_url.trim(), waitSec, bypassMinSec, active, Number(id)]
       );
-      return res.redirect('/admin?msg=' + encodeURIComponent('Đã cập nhật link.'));
+      return adminRedirect(res, { tab: 'links', msg: 'Đã cập nhật link.' });
     }
 
     await pool.query(
@@ -282,9 +340,9 @@ router.post('/links', requireAdmin, verifyCsrf, async (req, res) => {
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [cleanSlug, (title || '').trim(), target_url.trim(), bypass_url.trim(), waitSec, bypassMinSec, active]
     );
-    return res.redirect('/admin?msg=' + encodeURIComponent('Đã tạo link mới.'));
+    return adminRedirect(res, { tab: 'links', msg: 'Đã tạo link mới.' });
   } catch (err) {
-    return res.redirect('/admin?err=' + encodeURIComponent('Slug đã tồn tại hoặc lỗi DB: ' + err.message));
+    return adminRedirect(res, { tab: 'links', err: 'Slug đã tồn tại hoặc lỗi DB: ' + err.message });
   }
 });
 
@@ -292,12 +350,12 @@ router.post('/links/:id/toggle', requireAdmin, verifyCsrf, async (req, res) => {
   await pool.query('UPDATE links SET is_active = NOT is_active, updated_at = NOW() WHERE id = $1', [
     Number(req.params.id),
   ]);
-  res.redirect('/admin?msg=' + encodeURIComponent('Đã đổi trạng thái link.'));
+  adminRedirect(res, { tab: 'links', msg: 'Đã đổi trạng thái link.' });
 });
 
 router.post('/links/:id/delete', requireAdmin, verifyCsrf, async (req, res) => {
   await pool.query('DELETE FROM links WHERE id = $1', [Number(req.params.id)]);
-  res.redirect('/admin?msg=' + encodeURIComponent('Đã xoá link.'));
+  adminRedirect(res, { tab: 'links', msg: 'Đã xoá link.' });
 });
 
 // === QUẢN LÝ KHO NHIỆM VỤ ===
@@ -323,9 +381,10 @@ router.post('/tasks', requireAdmin, uploadImage.single('image_file'), verifyCsrf
   }
 
   if (!link_id || !channel_id || !keyword || !keyword.trim() || !finalImageUrl || codes.length === 0) {
-    return res.redirect(
-      '/admin?err=' + encodeURIComponent('Vui lòng nhập đủ: Link, Kênh, Từ khoá, Ảnh minh hoạ và ít nhất 1 Code.')
-    );
+    return adminRedirect(res, {
+      tab: 'tasks',
+      err: 'Vui lòng nhập đủ: Link, Kênh, Từ khoá, Ảnh minh hoạ và ít nhất 1 Code.',
+    });
   }
 
   const w = Math.max(1, parseInt(weight, 10) || 1);
@@ -353,7 +412,7 @@ router.post('/tasks', requireAdmin, uploadImage.single('image_file'), verifyCsrf
         Number(id),
       ]
     );
-    return res.redirect('/admin?msg=' + encodeURIComponent('Đã cập nhật nhiệm vụ.'));
+    return adminRedirect(res, { tab: 'tasks', msg: 'Đã cập nhật nhiệm vụ.' });
   }
 
   await pool.query(
@@ -374,19 +433,19 @@ router.post('/tasks', requireAdmin, uploadImage.single('image_file'), verifyCsrf
     ]
   );
 
-  res.redirect('/admin?msg=' + encodeURIComponent('Đã thêm nhiệm vụ vào kho.'));
+  adminRedirect(res, { tab: 'tasks', msg: 'Đã thêm nhiệm vụ vào kho.' });
 });
 
 router.post('/tasks/:id/toggle', requireAdmin, verifyCsrf, async (req, res) => {
   await pool.query('UPDATE tasks_pool SET is_active = NOT is_active, updated_at = NOW() WHERE id = $1', [
     Number(req.params.id),
   ]);
-  res.redirect('/admin?msg=' + encodeURIComponent('Đã đổi trạng thái nhiệm vụ.'));
+  adminRedirect(res, { tab: 'tasks', msg: 'Đã đổi trạng thái nhiệm vụ.' });
 });
 
 router.post('/tasks/:id/delete', requireAdmin, verifyCsrf, async (req, res) => {
   await pool.query('DELETE FROM tasks_pool WHERE id = $1', [Number(req.params.id)]);
-  res.redirect('/admin?msg=' + encodeURIComponent('Đã xoá nhiệm vụ.'));
+  adminRedirect(res, { tab: 'tasks', msg: 'Đã xoá nhiệm vụ.' });
 });
 
 // === XUẤT / NHẬP BACKUP JSON ===
@@ -541,10 +600,10 @@ router.post('/backup/import', requireAdmin, uploadBackup.single('backup_file'), 
     }
 
     await client.query('COMMIT');
-    res.redirect('/admin?msg=' + encodeURIComponent('Đã nhập backup thành công!'));
+    adminRedirect(res, { tab: 'settings', msg: 'Đã nhập backup thành công!' });
   } catch (err) {
     await client.query('ROLLBACK');
-    res.redirect('/admin?err=' + encodeURIComponent('Lỗi khi nhập backup: ' + err.message));
+    adminRedirect(res, { tab: 'settings', err: 'Lỗi khi nhập backup: ' + err.message });
   } finally {
     client.release();
   }
