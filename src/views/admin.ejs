@@ -263,14 +263,13 @@
                   <input id="lk_target" type="url" name="target_url" class="input-dark" placeholder="https://www.mediafire.com/..." required />
                 </div>
                 <div class="form-group">
-                  <label>Link vượt <%= defaultBypassUrl ? '(Để trống = dùng mặc định)' : '(VD: https://layma.net/xxxxx)' %></label>
+                  <label>Link vượt ngoài (tuỳ chọn — để trống = xác minh xong tải thẳng)</label>
                   <input
                     id="lk_bypass"
                     type="url"
                     name="bypass_url"
                     class="input-dark"
-                    placeholder="<%= defaultBypassUrl ? 'Mặc định: ' + defaultBypassUrl : 'https://layma.net/xxxxx' %>"
-                    <%= defaultBypassUrl ? '' : 'required' %>
+                    placeholder="<%= defaultBypassUrl ? 'Mặc định: ' + defaultBypassUrl : 'Để trống nếu không dùng web vượt link khác' %>"
                   />
                 </div>
                 <div class="form-group">

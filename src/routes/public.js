@@ -362,15 +362,19 @@ router.post('/go/:slug/verify', verifyLimiter, verifyCsrf, async (req, res) => {
   const baseUrl = (process.env.BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
   const returnFullUrl = `${baseUrl}/return?k=${encodeURIComponent(sessionKey)}`;
 
-  let redirectUrl = link.bypass_url;
-  redirectUrl = redirectUrl
-    .replace(/\{session_key\}/gi, encodeURIComponent(sessionKey))
-    .replace(/\{k\}/gi, encodeURIComponent(sessionKey))
-    .replace(/\{return_url\}/gi, encodeURIComponent(returnFullUrl));
+  let redirectUrl = (link.bypass_url || '').trim();
+  if (!redirectUrl) {
+    redirectUrl = returnFullUrl;
+  } else {
+    redirectUrl = redirectUrl
+      .replace(/\{session_key\}/gi, encodeURIComponent(sessionKey))
+      .replace(/\{k\}/gi, encodeURIComponent(sessionKey))
+      .replace(/\{return_url\}/gi, encodeURIComponent(returnFullUrl));
+  }
 
   return res.json({
     ok: true,
-    message: 'Xác minh thành công! Đang chuyển sang bước vượt link...',
+    message: 'Xác minh thành công! Đang chuyển trang...',
     redirectUrl,
   });
 });
@@ -391,7 +395,7 @@ router.get('/return', async (req, res) => {
   }
 
   const keyRes = await pool.query(
-    `SELECT sk.*, l.slug, l.title AS link_title, l.target_url, l.bypass_min_seconds,
+    `SELECT sk.*, l.slug, l.title AS link_title, l.target_url, l.bypass_url, l.bypass_min_seconds,
             a.task_id, t.channel_id
      FROM session_keys sk
      INNER JOIN links l ON l.id = sk.link_id
@@ -427,7 +431,8 @@ router.get('/return', async (req, res) => {
   const sameUa = uaHash === row.ua_hash;
   const sameIpOrSubnet = ipHash === row.ip_hash || (row.ip_prefix && ipPrefix === row.ip_prefix);
   const elapsedSinceRedirect = Math.floor((Date.now() - new Date(row.created_at).getTime()) / 1000);
-  const minSeconds = Number(row.bypass_min_seconds || 0);
+  const hasExternalBypass = Boolean((row.bypass_url || '').trim());
+  const minSeconds = hasExternalBypass ? Number(row.bypass_min_seconds || 0) : 0;
 
   if (isUsed || isExpired || !sameVisitor || !sameUa || !sameIpOrSubnet || elapsedSinceRedirect < minSeconds) {
     res.clearCookie('yt_sk');

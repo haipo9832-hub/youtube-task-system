@@ -353,10 +353,16 @@ router.post('/links', requireAdmin, verifyCsrf, async (req, res) => {
     finalBypass = await getSetting('default_bypass_url', '');
   }
 
-  if (!isValidHttpUrl(target_url) || !isValidHttpUrl(finalBypass)) {
+  if (!isValidHttpUrl(target_url)) {
     return adminRedirect(req, res, {
       tab: 'links',
-      err: 'Link Gốc phải hợp lệ (http/https) và phải có Link vượt (hoặc cài Link vượt mặc định trong Cài đặt).',
+      err: 'Link Gốc phải là đường dẫn hợp lệ (bắt đầu bằng http:// hoặc https://).',
+    });
+  }
+  if (finalBypass && !isValidHttpUrl(finalBypass)) {
+    return adminRedirect(req, res, {
+      tab: 'links',
+      err: 'Link vượt ngoài không hợp lệ (hoặc để trống để tải thẳng).',
     });
   }
 
