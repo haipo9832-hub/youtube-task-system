@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= title %> - <%= siteTitle %></title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div class="page-center">
+    <div class="neon-card" style="text-align:center;">
+      <div class="site-header">
+        <h1 class="site-title"><%= siteTitle %></h1>
+      </div>
+      <div class="alert alert-error">
+        <strong style="display:block; margin-bottom:6px;"><%= title %></strong>
+        <span><%= message %></span>
+      </div>
+      <a href="<%= backUrl || '/' %>" class="btn btn-glow">Quay lại trang chủ</a>
+    </div>
+  </div>
+</body>
+</html>

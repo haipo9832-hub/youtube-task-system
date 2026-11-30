@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title><%= link.title ? link.title + ' - ' : '' %><%= siteTitle %></title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <div
+    id="go-config"
+    data-slug="<%= link.slug %>"
+    data-csrf="<%= csrfToken %>"
+    data-wait="<%= remainingWaitSeconds %>"
+    data-rerolls="<%= rerollsLeft %>"
+  ></div>
+
+  <div class="page-center">
+    <main class="neon-card">
+      <header class="site-header">
+        <h1 class="site-title"><%= siteTitle %></h1>
+        <% if (link.title) { %>
+          <p class="link-subtitle"><%= link.title %></p>
+        <% } %>
+      </header>
+
+      <% if (bannerMessage) { %>
+        <div class="alert alert-error">
+          <span class="status-icon">!</span>
+          <span><%= bannerMessage %></span>
+        </div>
+      <% } %>
+
+      <!-- BƯỚC 1 -->
+      <section class="step-block">
+        <h2 class="step-title">
+          <span class="step-badge">Bước 1</span>
+          <span>Dán vào ô tìm kiếm của YouTube</span>
+        </h2>
+
+        <div class="keyword-row">
+          <input
+            id="keywordInput"
+            type="text"
+            class="input-dark keyword-input"
+            value="<%= task.keyword %>"
+            readonly
+            aria-label="Từ khoá tìm kiếm YouTube"
+          />
+          <button id="copyKeywordBtn" type="button" class="btn btn-copy">COPY</button>
+        </div>
+
+        <button id="rerollBtn" type="button" class="btn btn-orange-outline">
+          Không tìm thấy video? Bấm đổi sang từ khoá khác (còn <%= rerollsLeft %> lần)
+        </button>
+
+        <button id="guideBtn" type="button" class="btn btn-glow">
+          HƯỚNG DẪN LẤY CODE
+        </button>
+      </section>
+
+      <!-- BƯỚC 2 -->
+      <section class="step-block">
+        <h2 class="step-title">
+          <span class="step-badge">Bước 2</span>
+          <span>Xem video</span>
+        </h2>
+
+        <div class="task-image-wrap">
+          <img id="taskImage" src="<%= task.imageUrl %>" alt="Ảnh hướng dẫn tìm video YouTube" />
+        </div>
+        <p class="image-caption">Chú ý đúng ảnh</p>
+
+        <div class="channel-tip">
+          Gợi ý: Hãy bấm <strong>Like</strong> video và <strong>Đăng ký</strong> kênh
+          <% if (task.channelUrl) { %>
+            <a id="channelLink" href="<%= task.channelUrl %>" target="_blank" rel="noopener noreferrer"><%= task.channelName %></a>
+          <% } else { %>
+            <strong id="channelLink"><%= task.channelName %></strong>
+          <% } %>
+          để ủng hộ tác giả.
+        </div>
+
+        <div id="countdownBox" class="alert alert-info status-banner">
+          <span id="countdownIcon" class="status-icon">i</span>
+          <span id="countdownText">Vui lòng xem video tối thiểu: còn <%= remainingWaitSeconds %> giây</span>
+        </div>
+      </section>
+
+      <!-- BƯỚC 3 -->
+      <section class="step-block">
+        <h2 class="step-title">
+          <span class="step-badge">Bước 3</span>
+          <span>Lấy mã xác minh trong video (Code)</span>
+        </h2>
+
+        <input
+          id="codeInput"
+          type="text"
+          class="input-dark code-input"
+          placeholder="NHẬP MÃ XÁC MINH VÀO ĐÂY"
+          autocomplete="off"
+        />
+
+        <button id="verifyBtn" type="button" class="btn btn-verify" <%= remainingWaitSeconds > 0 ? 'disabled' : '' %>>
+          <%= remainingWaitSeconds > 0 ? `Vui lòng xem video (${remainingWaitSeconds}s)` : 'XÁC MINH HOÀN THÀNH NHIỆM VỤ' %>
+        </button>
+
+        <div id="verifyMsg" class="alert verify-msg hidden">
+          <span id="verifyIcon" class="status-icon">!</span>
+          <span id="verifyText"></span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Popup Hướng dẫn -->
+  <div id="guideModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="guideModalTitle" class="modal-title">Hướng dẫn lấy mã xác minh</h3>
+        <button id="closeGuideX" type="button" class="modal-close-x" aria-label="Đóng">&times;</button>
+      </div>
+      <ol class="guide-steps">
+        <li>
+          <span class="guide-num">1</span>
+          <span>Mở ứng dụng <strong>YouTube</strong> hoặc truy cập <strong>youtube.com</strong>.</span>
+        </li>
+        <li>
+          <span class="guide-num">2</span>
+          <span>Dán <strong>từ khoá</strong> ở Bước 1 vào ô tìm kiếm của YouTube.</span>
+        </li>
+        <li>
+          <span class="guide-num">3</span>
+          <span>Bấm vào <strong>đúng video có mũi tên đỏ</strong> như ảnh minh hoạ ở Bước 2.</span>
+        </li>
+        <li>
+          <span class="guide-num">4</span>
+          <span id="guideHintText" class="highlight-hint">
+            <% if (task.hintTimestamp) { %>
+              Xem đến mốc phút <%= task.hintTimestamp %> (theo gợi ý).
+            <% } else { %>
+              Xem video để tìm mã xác minh.
+            <% } %>
+          </span>
+        </li>
+        <li>
+          <span class="guide-num">5</span>
+          <span>Mã <strong>Code</strong> hiện trên màn hình video hoặc trong <strong>bình luận ghim</strong>.</span>
+        </li>
+      </ol>
+      <button id="closeGuideBtn" type="button" class="btn btn-glow btn-full">ĐÃ HIỂU</button>
+    </div>
+  </div>
+
+  <script src="/js/go.js"></script>
+</body>
+</html>

@@ -1,0 +1,553 @@
+const express = require('express');
+const path = require('path');
+const fs = require('fs');
+const bcrypt = require('bcryptjs');
+const multer = require('multer');
+const rateLimit = require('express-rate-limit');
+const pool = require('../db/pool');
+const {
+  ensureCsrfToken,
+  verifyCsrf,
+  parseCodes,
+  generateRandomToken,
+  isValidHttpUrl,
+} = require('../utils/security');
+const { getSetting, setSetting } = require('../services/taskService');
+
+const router = express.Router();
+
+const uploadDir = path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads'));
+if (!fs.existsSync(uploadDir)) {
+  fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+const imageStorage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, uploadDir),
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const safeExt = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'].includes(ext) ? ext : '.png';
+    cb(null, `task-${Date.now()}-${generateRandomToken(6)}${safeExt}`);
+  },
+});
+
+const uploadImage = multer({
+  storage: imageStorage,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
+  fileFilter: (req, file, cb) => {
+    const allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'];
+    if (allowed.includes(file.mimetype)) return cb(null, true);
+    cb(new Error('Chỉ hỗ trợ file ảnh (PNG, JPG, WEBP, GIF, SVG).'));
+  },
+});
+
+const uploadBackup = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: 'Quá nhiều lần đăng nhập sai. Vui lòng thử lại sau 15 phút.',
+});
+
+function requireAdmin(req, res, next) {
+  if (req.session && req.session.isAdmin === true) {
+    return next();
+  }
+  return res.redirect('/admin/login');
+}
+
+async function verifyAdminPassword(plainPassword) {
+  const dbHash = await getSetting('admin_password_hash', '');
+  if (dbHash) {
+    return bcrypt.compare(plainPassword, dbHash);
+  }
+  if (process.env.ADMIN_PASSWORD_HASH) {
+    return bcrypt.compare(plainPassword, process.env.ADMIN_PASSWORD_HASH);
+  }
+  if (process.env.ADMIN_PASSWORD) {
+    return plainPassword === process.env.ADMIN_PASSWORD;
+  }
+  return false;
+}
+
+router.get('/login', async (req, res) => {
+  if (req.session && req.session.isAdmin) {
+    return res.redirect('/admin');
+  }
+  const csrfToken = ensureCsrfToken(req, res);
+  const siteTitle = await getSetting('site_title', 'HỆ THỐNG SEO YOUTUBE');
+  res.render('admin_login', { siteTitle, csrfToken, error: '' });
+});
+
+router.post('/login', loginLimiter, verifyCsrf, async (req, res) => {
+  const password = String((req.body && req.body.password) || '');
+  const siteTitle = await getSetting('site_title', 'HỆ THỐNG SEO YOUTUBE');
+  const csrfToken = ensureCsrfToken(req, res);
+
+  const ok = await verifyAdminPassword(password);
+  if (!ok) {
+    return res.status(401).render('admin_login', {
+      siteTitle,
+      csrfToken,
+      error: 'Mật khẩu không đúng.',
+    });
+  }
+
+  req.session.regenerate((err) => {
+    if (err) {
+      return res.status(500).render('admin_login', {
+        siteTitle,
+        csrfToken,
+        error: 'Lỗi khởi tạo phiên đăng nhập.',
+      });
+    }
+    req.session.isAdmin = true;
+    res.redirect('/admin');
+  });
+});
+
+router.post('/logout', requireAdmin, verifyCsrf, (req, res) => {
+  req.session.destroy(() => {
+    res.redirect('/admin/login');
+  });
+});
+
+router.get('/', requireAdmin, async (req, res) => {
+  const csrfToken = ensureCsrfToken(req, res);
+  const siteTitle = await getSetting('site_title', 'HỆ THỐNG SEO YOUTUBE');
+  const baseUrl = (process.env.BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+  const selectedLinkId = req.query.link_id ? Number(req.query.link_id) : null;
+  const flash = req.query.msg || '';
+  const flashErr = req.query.err || '';
+
+  const [channelsRes, linksRes, tasksRes, slugStatsRes, channelStatsRes, taskStatsRes] = await Promise.all([
+    pool.query('SELECT * FROM channels ORDER BY id DESC'),
+    pool.query('SELECT * FROM links ORDER BY id DESC'),
+    pool.query(
+      `SELECT t.*, c.name AS channel_name, l.slug AS link_slug
+       FROM tasks_pool t
+       INNER JOIN channels c ON c.id = t.channel_id
+       INNER JOIN links l ON l.id = t.link_id
+       ${selectedLinkId ? 'WHERE t.link_id = $1' : ''}
+       ORDER BY t.id DESC`,
+      selectedLinkId ? [selectedLinkId] : []
+    ),
+    pool.query(`
+      SELECT
+        l.id, l.slug, l.title, l.is_active,
+        COUNT(e.id) FILTER (WHERE e.event_type = 'visit')::int AS visits,
+        COUNT(e.id) FILTER (WHERE e.event_type IN ('assigned', 'reroll'))::int AS assigned,
+        COUNT(e.id) FILTER (WHERE e.event_type = 'guide_click')::int AS guide_clicks,
+        COUNT(e.id) FILTER (WHERE e.event_type = 'code_success')::int AS code_success,
+        COUNT(e.id) FILTER (WHERE e.event_type = 'return_success')::int AS return_success,
+        COUNT(e.id) FILTER (WHERE e.event_type = 'download')::int AS downloads
+      FROM links l
+      LEFT JOIN events e ON e.link_id = l.id
+      GROUP BY l.id
+      ORDER BY l.id DESC
+    `),
+    pool.query(`
+      SELECT
+        c.id, c.name, c.is_active,
+        COUNT(e.id) FILTER (WHERE e.event_type IN ('assigned', 'reroll'))::int AS assigned,
+        COUNT(e.id) FILTER (WHERE e.event_type = 'guide_click')::int AS guide_clicks,
+        COUNT(e.id) FILTER (WHERE e.event_type = 'code_success')::int AS code_success,
+        COUNT(e.id) FILTER (WHERE e.event_type = 'return_success')::int AS return_success,
+        COUNT(e.id) FILTER (WHERE e.event_type = 'download')::int AS downloads
+      FROM channels c
+      LEFT JOIN events e ON e.channel_id = c.id
+      GROUP BY c.id
+      ORDER BY c.id DESC
+    `),
+    pool.query(`
+      SELECT
+        t.id, t.keyword, t.is_active, l.slug AS link_slug, c.name AS channel_name,
+        COUNT(e.id) FILTER (WHERE e.event_type IN ('assigned', 'reroll'))::int AS assigned,
+        COUNT(e.id) FILTER (WHERE e.event_type = 'guide_click')::int AS guide_clicks,
+        COUNT(e.id) FILTER (WHERE e.event_type = 'code_success')::int AS code_success,
+        COUNT(e.id) FILTER (WHERE e.event_type = 'return_success')::int AS return_success,
+        COUNT(e.id) FILTER (WHERE e.event_type = 'download')::int AS downloads
+      FROM tasks_pool t
+      INNER JOIN links l ON l.id = t.link_id
+      INNER JOIN channels c ON c.id = t.channel_id
+      LEFT JOIN events e ON e.task_id = t.id
+      GROUP BY t.id, l.slug, c.name
+      ORDER BY t.id DESC
+      LIMIT 100
+    `),
+  ]);
+
+  res.render('admin', {
+    siteTitle,
+    baseUrl,
+    csrfToken,
+    channels: channelsRes.rows,
+    links: linksRes.rows,
+    tasks: tasksRes.rows,
+    selectedLinkId,
+    slugStats: slugStatsRes.rows,
+    channelStats: channelStatsRes.rows,
+    taskStats: taskStatsRes.rows,
+    flash,
+    flashErr,
+  });
+});
+
+// === CÀI ĐẶT CHUNG ===
+router.post('/settings', requireAdmin, verifyCsrf, async (req, res) => {
+  const { site_title, new_password } = req.body;
+  if (site_title && site_title.trim()) {
+    await setSetting('site_title', site_title.trim());
+  }
+  if (new_password && new_password.trim().length >= 6) {
+    const hash = await bcrypt.hash(new_password.trim(), 10);
+    await setSetting('admin_password_hash', hash);
+  } else if (new_password && new_password.trim().length > 0 && new_password.trim().length < 6) {
+    return res.redirect('/admin?err=' + encodeURIComponent('Mật khẩu mới phải từ 6 ký tự trở lên.'));
+  }
+  res.redirect('/admin?msg=' + encodeURIComponent('Đã lưu cài đặt.'));
+});
+
+// === QUẢN LÝ KÊNH ===
+router.post('/channels', requireAdmin, verifyCsrf, async (req, res) => {
+  const { id, name, url, is_active } = req.body;
+  if (!name || !name.trim()) {
+    return res.redirect('/admin?err=' + encodeURIComponent('Tên kênh không được để trống.'));
+  }
+  const active = is_active === 'on' || is_active === 'true' || is_active === '1';
+
+  if (id) {
+    await pool.query(
+      'UPDATE channels SET name = $1, url = $2, is_active = $3, updated_at = NOW() WHERE id = $4',
+      [name.trim(), (url || '').trim(), active, Number(id)]
+    );
+    return res.redirect('/admin?msg=' + encodeURIComponent('Đã cập nhật kênh.'));
+  }
+
+  await pool.query(
+    'INSERT INTO channels (name, url, is_active) VALUES ($1, $2, $3)',
+    [name.trim(), (url || '').trim(), active]
+  );
+  res.redirect('/admin?msg=' + encodeURIComponent('Đã thêm kênh mới.'));
+});
+
+router.post('/channels/:id/toggle', requireAdmin, verifyCsrf, async (req, res) => {
+  await pool.query('UPDATE channels SET is_active = NOT is_active, updated_at = NOW() WHERE id = $1', [
+    Number(req.params.id),
+  ]);
+  res.redirect('/admin?msg=' + encodeURIComponent('Đã đổi trạng thái kênh.'));
+});
+
+router.post('/channels/:id/delete', requireAdmin, verifyCsrf, async (req, res) => {
+  await pool.query('DELETE FROM channels WHERE id = $1', [Number(req.params.id)]);
+  res.redirect('/admin?msg=' + encodeURIComponent('Đã xoá kênh.'));
+});
+
+// === QUẢN LÝ LINK (SLUG) ===
+router.post('/links', requireAdmin, verifyCsrf, async (req, res) => {
+  const { id, slug, title, target_url, bypass_url, wait_seconds, bypass_min_seconds, is_active } = req.body;
+  const cleanSlug = String(slug || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]/g, '-');
+
+  if (!cleanSlug || !isValidHttpUrl(target_url) || !isValidHttpUrl(bypass_url)) {
+    return res.redirect(
+      '/admin?err=' + encodeURIComponent('Slug, Liên kết đích và Link vượt phải hợp lệ (http/https).')
+    );
+  }
+
+  const waitSec = Math.max(0, parseInt(wait_seconds, 10) || 45);
+  const bypassMinSec = Math.max(0, parseInt(bypass_min_seconds, 10) || 10);
+  const active = is_active === 'on' || is_active === 'true' || is_active === '1';
+
+  try {
+    if (id) {
+      await pool.query(
+        `UPDATE links
+         SET slug = $1, title = $2, target_url = $3, bypass_url = $4,
+             wait_seconds = $5, bypass_min_seconds = $6, is_active = $7, updated_at = NOW()
+         WHERE id = $8`,
+        [cleanSlug, (title || '').trim(), target_url.trim(), bypass_url.trim(), waitSec, bypassMinSec, active, Number(id)]
+      );
+      return res.redirect('/admin?msg=' + encodeURIComponent('Đã cập nhật link.'));
+    }
+
+    await pool.query(
+      `INSERT INTO links (slug, title, target_url, bypass_url, wait_seconds, bypass_min_seconds, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [cleanSlug, (title || '').trim(), target_url.trim(), bypass_url.trim(), waitSec, bypassMinSec, active]
+    );
+    return res.redirect('/admin?msg=' + encodeURIComponent('Đã tạo link mới.'));
+  } catch (err) {
+    return res.redirect('/admin?err=' + encodeURIComponent('Slug đã tồn tại hoặc lỗi DB: ' + err.message));
+  }
+});
+
+router.post('/links/:id/toggle', requireAdmin, verifyCsrf, async (req, res) => {
+  await pool.query('UPDATE links SET is_active = NOT is_active, updated_at = NOW() WHERE id = $1', [
+    Number(req.params.id),
+  ]);
+  res.redirect('/admin?msg=' + encodeURIComponent('Đã đổi trạng thái link.'));
+});
+
+router.post('/links/:id/delete', requireAdmin, verifyCsrf, async (req, res) => {
+  await pool.query('DELETE FROM links WHERE id = $1', [Number(req.params.id)]);
+  res.redirect('/admin?msg=' + encodeURIComponent('Đã xoá link.'));
+});
+
+// === QUẢN LÝ KHO NHIỆM VỤ ===
+router.post('/tasks', requireAdmin, uploadImage.single('image_file'), verifyCsrf, async (req, res) => {
+  const {
+    id,
+    link_id,
+    channel_id,
+    keyword,
+    image_url,
+    video_id,
+    valid_codes,
+    hint_timestamp,
+    weight,
+    daily_limit,
+    is_active,
+  } = req.body;
+
+  const codes = parseCodes(valid_codes);
+  let finalImageUrl = (image_url || '').trim();
+  if (req.file) {
+    finalImageUrl = `/uploads/${req.file.filename}`;
+  }
+
+  if (!link_id || !channel_id || !keyword || !keyword.trim() || !finalImageUrl || codes.length === 0) {
+    return res.redirect(
+      '/admin?err=' + encodeURIComponent('Vui lòng nhập đủ: Link, Kênh, Từ khoá, Ảnh minh hoạ và ít nhất 1 Code.')
+    );
+  }
+
+  const w = Math.max(1, parseInt(weight, 10) || 1);
+  const limit = Math.max(0, parseInt(daily_limit, 10) || 0);
+  const active = is_active === 'on' || is_active === 'true' || is_active === '1';
+
+  if (id) {
+    await pool.query(
+      `UPDATE tasks_pool
+       SET link_id = $1, channel_id = $2, keyword = $3, image_url = $4, video_id = $5,
+           valid_codes = $6, hint_timestamp = $7, weight = $8, daily_limit = $9,
+           is_active = $10, updated_at = NOW()
+       WHERE id = $11`,
+      [
+        Number(link_id),
+        Number(channel_id),
+        keyword.trim(),
+        finalImageUrl,
+        (video_id || '').trim(),
+        codes,
+        (hint_timestamp || '').trim(),
+        w,
+        limit,
+        active,
+        Number(id),
+      ]
+    );
+    return res.redirect('/admin?msg=' + encodeURIComponent('Đã cập nhật nhiệm vụ.'));
+  }
+
+  await pool.query(
+    `INSERT INTO tasks_pool
+       (link_id, channel_id, keyword, image_url, video_id, valid_codes, hint_timestamp, weight, daily_limit, is_active)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+    [
+      Number(link_id),
+      Number(channel_id),
+      keyword.trim(),
+      finalImageUrl,
+      (video_id || '').trim(),
+      codes,
+      (hint_timestamp || '').trim(),
+      w,
+      limit,
+      active,
+    ]
+  );
+
+  res.redirect('/admin?msg=' + encodeURIComponent('Đã thêm nhiệm vụ vào kho.'));
+});
+
+router.post('/tasks/:id/toggle', requireAdmin, verifyCsrf, async (req, res) => {
+  await pool.query('UPDATE tasks_pool SET is_active = NOT is_active, updated_at = NOW() WHERE id = $1', [
+    Number(req.params.id),
+  ]);
+  res.redirect('/admin?msg=' + encodeURIComponent('Đã đổi trạng thái nhiệm vụ.'));
+});
+
+router.post('/tasks/:id/delete', requireAdmin, verifyCsrf, async (req, res) => {
+  await pool.query('DELETE FROM tasks_pool WHERE id = $1', [Number(req.params.id)]);
+  res.redirect('/admin?msg=' + encodeURIComponent('Đã xoá nhiệm vụ.'));
+});
+
+// === XUẤT / NHẬP BACKUP JSON ===
+router.get('/backup/export', requireAdmin, async (req, res) => {
+  const [settingsRes, channelsRes, linksRes, tasksRes] = await Promise.all([
+    pool.query("SELECT key, value FROM settings WHERE key <> 'admin_password_hash'"),
+    pool.query('SELECT * FROM channels ORDER BY id ASC'),
+    pool.query('SELECT * FROM links ORDER BY id ASC'),
+    pool.query('SELECT * FROM tasks_pool ORDER BY id ASC'),
+  ]);
+
+  const payload = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    settings: settingsRes.rows,
+    channels: channelsRes.rows,
+    links: linksRes.rows,
+    tasks_pool: tasksRes.rows,
+  };
+
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="yt-task-backup-${Date.now()}.json"`);
+  res.send(JSON.stringify(payload, null, 2));
+});
+
+router.post('/backup/import', requireAdmin, uploadBackup.single('backup_file'), verifyCsrf, async (req, res) => {
+  if (!req.file) {
+    return res.redirect('/admin?err=' + encodeURIComponent('Vui lòng chọn file JSON backup.'));
+  }
+
+  let data;
+  try {
+    data = JSON.parse(req.file.buffer.toString('utf8'));
+  } catch {
+    return res.redirect('/admin?err=' + encodeURIComponent('File JSON không hợp lệ.'));
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    if (Array.isArray(data.settings)) {
+      for (const s of data.settings) {
+        if (s.key && s.key !== 'admin_password_hash') {
+          await client.query(
+            `INSERT INTO settings (key, value, updated_at)
+             VALUES ($1, $2, NOW())
+             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+            [s.key, String(s.value || '')]
+          );
+        }
+      }
+    }
+
+    const channelMap = new Map();
+    if (Array.isArray(data.channels)) {
+      for (const ch of data.channels) {
+        const exist = await client.query('SELECT id FROM channels WHERE name = $1 LIMIT 1', [ch.name]);
+        if (exist.rows.length > 0) {
+          await client.query(
+            'UPDATE channels SET url = $1, is_active = $2, updated_at = NOW() WHERE id = $3',
+            [ch.url || '', ch.is_active !== false, exist.rows[0].id]
+          );
+          channelMap.set(ch.id, exist.rows[0].id);
+        } else {
+          const ins = await client.query(
+            'INSERT INTO channels (name, url, is_active) VALUES ($1, $2, $3) RETURNING id',
+            [ch.name, ch.url || '', ch.is_active !== false]
+          );
+          channelMap.set(ch.id, ins.rows[0].id);
+        }
+      }
+    }
+
+    const linkMap = new Map();
+    if (Array.isArray(data.links)) {
+      for (const l of data.links) {
+        const ins = await client.query(
+          `INSERT INTO links (slug, title, target_url, bypass_url, wait_seconds, bypass_min_seconds, is_active)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           ON CONFLICT (slug) DO UPDATE SET
+             title = EXCLUDED.title,
+             target_url = EXCLUDED.target_url,
+             bypass_url = EXCLUDED.bypass_url,
+             wait_seconds = EXCLUDED.wait_seconds,
+             bypass_min_seconds = EXCLUDED.bypass_min_seconds,
+             is_active = EXCLUDED.is_active,
+             updated_at = NOW()
+           RETURNING id`,
+          [
+            l.slug,
+            l.title || '',
+            l.target_url,
+            l.bypass_url,
+            Number(l.wait_seconds ?? 45),
+            Number(l.bypass_min_seconds ?? 10),
+            l.is_active !== false,
+          ]
+        );
+        linkMap.set(l.id, ins.rows[0].id);
+      }
+    }
+
+    if (Array.isArray(data.tasks_pool)) {
+      for (const t of data.tasks_pool) {
+        const newLinkId = linkMap.get(t.link_id);
+        const newChannelId = channelMap.get(t.channel_id);
+        if (!newLinkId || !newChannelId) continue;
+
+        const existTask = await client.query(
+          'SELECT id FROM tasks_pool WHERE link_id = $1 AND keyword = $2 LIMIT 1',
+          [newLinkId, t.keyword]
+        );
+        if (existTask.rows.length > 0) {
+          await client.query(
+            `UPDATE tasks_pool
+             SET channel_id = $1, image_url = $2, video_id = $3, valid_codes = $4,
+                 hint_timestamp = $5, weight = $6, daily_limit = $7, is_active = $8, updated_at = NOW()
+             WHERE id = $9`,
+            [
+              newChannelId,
+              t.image_url,
+              t.video_id || '',
+              parseCodes(t.valid_codes),
+              t.hint_timestamp || '',
+              Number(t.weight || 1),
+              Number(t.daily_limit || 0),
+              t.is_active !== false,
+              existTask.rows[0].id,
+            ]
+          );
+        } else {
+          await client.query(
+            `INSERT INTO tasks_pool
+               (link_id, channel_id, keyword, image_url, video_id, valid_codes, hint_timestamp, weight, daily_limit, is_active)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+            [
+              newLinkId,
+              newChannelId,
+              t.keyword,
+              t.image_url,
+              t.video_id || '',
+              parseCodes(t.valid_codes),
+              t.hint_timestamp || '',
+              Number(t.weight || 1),
+              Number(t.daily_limit || 0),
+              t.is_active !== false,
+            ]
+          );
+        }
+      }
+    }
+
+    await client.query('COMMIT');
+    res.redirect('/admin?msg=' + encodeURIComponent('Đã nhập backup thành công!'));
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.redirect('/admin?err=' + encodeURIComponent('Lỗi khi nhập backup: ' + err.message));
+  } finally {
+    client.release();
+  }
+});
+
+module.exports = router;

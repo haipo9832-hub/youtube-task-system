@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="400" viewBox="0 0 720 400">
+  <rect width="720" height="400" fill="#0f0f0f" rx="12"/>
+  <rect x="24" y="20" width="672" height="42" rx="21" fill="#181818" stroke="#303030"/>
+  <text x="46" y="47" fill="#aaaaaa" font-family="Arial, sans-serif" font-size="16">meo su dung chrome tiet kiem pin hieu qua</text>
+
+  <rect x="24" y="84" width="672" height="122" rx="10" fill="#181818" stroke="#262626"/>
+  <rect x="36" y="96" width="180" height="98" rx="8" fill="#272727"/>
+  <text x="234" y="126" fill="#777777" font-family="Arial, sans-serif" font-size="17" font-weight="bold">Video khác không phải nhiệm vụ</text>
+
+  <rect x="24" y="226" width="672" height="140" rx="10" fill="#162229" stroke="#00f5d4" stroke-width="2"/>
+  <rect x="36" y="242" width="188" height="108" rx="8" fill="#0d3b42"/>
+  <polygon points="118,278 118,314 148,296" fill="#00f5d4"/>
+  <text x="240" y="270" fill="#ffffff" font-family="Arial, sans-serif" font-size="18" font-weight="bold">Mẹo sử dụng Chrome tiết kiệm pin hiệu quả</text>
+  <text x="240" y="298" fill="#00f5d4" font-family="Arial, sans-serif" font-size="14" font-weight="bold">Kênh Mẫu Công Nghệ</text>
+  <text x="240" y="324" fill="#aaaaaa" font-family="Arial, sans-serif" font-size="13">Xem đến mốc 03:05 để lấy code</text>
+
+  <!-- Mũi tên đỏ -->
+  <path d="M 560 185 L 450 245" stroke="#ff2e4c" stroke-width="10" stroke-linecap="round"/>
+  <polygon points="435,253 465,255 452,230" fill="#ff2e4c"/>
+  <rect x="520" y="152" width="160" height="32" rx="6" fill="#ff2e4c"/>
+  <text x="600" y="173" text-anchor="middle" fill="#ffffff" font-family="Arial, sans-serif" font-size="14" font-weight="bold">CHỌN VIDEO NÀY</text>
+</svg>
