@@ -21,17 +21,8 @@ if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-const imageStorage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname || '').toLowerCase();
-    const safeExt = ['.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg'].includes(ext) ? ext : '.png';
-    cb(null, `task-${Date.now()}-${generateRandomToken(6)}${safeExt}`);
-  },
-});
-
 const uploadImage = multer({
-  storage: imageStorage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5MB
   fileFilter: (req, file, cb) => {
     const allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml'];
@@ -429,7 +420,11 @@ router.post('/tasks', requireAdmin, uploadImage.single('image_file'), verifyCsrf
   const codes = parseCodes(valid_codes);
   let finalImageUrl = (image_url || '').trim();
   if (req.file) {
-    finalImageUrl = `/uploads/${req.file.filename}`;
+    const imgIns = await pool.query(
+      'INSERT INTO uploaded_images (mime_type, data) VALUES ($1, $2) RETURNING id',
+      [req.file.mimetype, req.file.buffer]
+    );
+    finalImageUrl = `/img/${imgIns.rows[0].id}`;
   }
 
   const parsedLinkId = link_id && String(link_id).trim() !== '' ? Number(link_id) : null;

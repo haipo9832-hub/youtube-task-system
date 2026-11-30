@@ -37,6 +37,16 @@ router.get('/health', async (req, res) => {
   }
 });
 
+router.get('/img/:id', async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!id) return res.status(404).end();
+  const { rows } = await pool.query('SELECT mime_type, data FROM uploaded_images WHERE id = $1 LIMIT 1', [id]);
+  if (rows.length === 0) return res.status(404).end();
+  res.setHeader('Content-Type', rows[0].mime_type);
+  res.setHeader('Cache-Control', 'public, max-age=604800');
+  res.send(rows[0].data);
+});
+
 router.get('/', async (req, res) => {
   const siteTitle = await getSetting('site_title', 'HỆ THỐNG SEO YOUTUBE');
   res.render('home', { siteTitle });

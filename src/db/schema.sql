@@ -86,6 +86,14 @@ CREATE TABLE IF NOT EXISTS session_keys (
   used_at TIMESTAMPTZ
 );
 
+-- Lưu ảnh upload vào PostgreSQL để không bị mất khi Render Free restart
+CREATE TABLE IF NOT EXISTS uploaded_images (
+  id SERIAL PRIMARY KEY,
+  mime_type TEXT NOT NULL,
+  data BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Nhật ký sự kiện phục vụ thống kê & chống gian lận
 CREATE TABLE IF NOT EXISTS events (
   id BIGSERIAL PRIMARY KEY,
