@@ -24,7 +24,9 @@
 html,
 body {
   background-color: var(--bg);
-  background-image: radial-gradient(650px circle at 18% 0%, rgba(14, 159, 142, 0.11), transparent 60%);
+  background-image:
+    radial-gradient(700px circle at 10% 0%, rgba(14, 159, 142, 0.12), transparent 55%),
+    radial-gradient(600px circle at 90% 10%, rgba(26, 123, 216, 0.08), transparent 55%);
   background-repeat: no-repeat;
   color: var(--text);
   font-family: "Be Vietnam Pro", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -57,18 +59,47 @@ code {
   max-width: 520px;
   background: var(--card-bg);
   border: 1px solid var(--border);
-  border-radius: 20px;
-  padding: 24px 20px;
-  box-shadow: var(--shadow);
+  border-radius: 22px;
+  padding: 24px 20px 20px;
+  box-shadow:
+    0 16px 48px rgba(15, 40, 70, 0.08),
+    0 2px 6px rgba(15, 40, 70, 0.03);
+  position: relative;
+  overflow: hidden;
+}
+
+.neon-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: linear-gradient(90deg, #0e9f8e 0%, #1a7bd8 100%);
 }
 
 .site-header {
   text-align: center;
-  margin-bottom: 20px;
+  margin-bottom: 18px;
+}
+
+.header-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 11px;
+  border-radius: 999px;
+  margin-bottom: 10px;
+  letter-spacing: 0.02em;
 }
 
 .site-title {
-  font-size: 26px;
+  font-size: 25px;
   font-weight: 800;
   letter-spacing: 0.02em;
   color: var(--text);
@@ -80,6 +111,105 @@ code {
   font-size: 0.9rem;
   color: var(--muted);
   font-weight: 500;
+}
+
+.stepper {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.stepper-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 6px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--muted);
+  transition: all 150ms ease;
+}
+
+.stepper-item.active {
+  background: #e6f6f3;
+  border-color: #99f6e4;
+  color: #0e9f8e;
+}
+
+.stepper-item.done {
+  background: #ecfdf3;
+  border-color: #bbf7d0;
+  color: #16a34a;
+}
+
+.stepper-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 0.7rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.stepper-item.active .stepper-dot {
+  background: #0e9f8e;
+  color: #ffffff;
+}
+
+.stepper-item.done .stepper-dot {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.progress-track {
+  width: 100%;
+  height: 6px;
+  background: #dbeafe;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 8px;
+}
+
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #0e9f8e 0%, #1a7bd8 100%);
+  border-radius: 999px;
+  transition: width 0.4s ease;
+}
+
+.alert-success .progress-track {
+  background: #bbf7d0;
+}
+
+.alert-success .progress-fill {
+  background: #16a34a;
+}
+
+.card-footer-note {
+  text-align: center;
+  font-size: 0.76rem;
+  color: #94a3b8;
+  margin-top: 14px;
+}
+
+.task-image-wrap {
+  cursor: zoom-in;
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.task-image-wrap:hover {
+  box-shadow: 0 6px 20px rgba(15, 27, 45, 0.08);
 }
 
 .alert {

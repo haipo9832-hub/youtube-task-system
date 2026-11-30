@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/css/style.css?v=3" />
+  <link rel="stylesheet" href="/css/style.css?v=4" />
 </head>
 <body>
   <div
@@ -15,17 +15,38 @@
     data-slug="<%= link.slug %>"
     data-csrf="<%= csrfToken %>"
     data-wait="<%= remainingWaitSeconds %>"
+    data-total-wait="<%= link.waitSeconds %>"
     data-rerolls="<%= rerollsLeft %>"
   ></div>
 
   <div class="page-center">
     <main class="neon-card">
       <header class="site-header">
+        <div class="header-pill">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1c.5-1.9.5-5.8.5-5.8s0-3.9-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>
+          <span>NHIỆM VỤ XÁC MINH YOUTUBE</span>
+        </div>
         <h1 class="site-title"><%= siteTitle %></h1>
         <% if (link.title) { %>
           <p class="link-subtitle"><%= link.title %></p>
         <% } %>
       </header>
+
+      <!-- Thanh tiến trình 3 bước -->
+      <div class="stepper" aria-label="Tiến trình nhiệm vụ">
+        <div id="stepPill1" class="stepper-item active">
+          <span class="stepper-dot">1</span>
+          <span>Tìm từ khoá</span>
+        </div>
+        <div id="stepPill2" class="stepper-item active">
+          <span class="stepper-dot">2</span>
+          <span>Xem video</span>
+        </div>
+        <div id="stepPill3" class="stepper-item <%= remainingWaitSeconds <= 0 ? 'active' : '' %>">
+          <span class="stepper-dot">3</span>
+          <span>Nhập mã</span>
+        </div>
+      </div>
 
       <% if (bannerMessage) { %>
         <div class="alert alert-error">
@@ -50,15 +71,20 @@
             readonly
             aria-label="Từ khoá tìm kiếm YouTube"
           />
-          <button id="copyKeywordBtn" type="button" class="btn btn-copy">COPY</button>
+          <button id="copyKeywordBtn" type="button" class="btn btn-copy">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span id="copyBtnText">COPY</span>
+          </button>
         </div>
 
         <button id="rerollBtn" type="button" class="btn btn-orange-outline">
-          Không tìm thấy video? Bấm đổi sang từ khoá khác (còn <%= rerollsLeft %> lần)
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          <span id="rerollText">Không tìm thấy video? Đổi từ khoá khác (còn <%= rerollsLeft %> lần)</span>
         </button>
 
         <button id="guideBtn" type="button" class="btn btn-glow">
-          HƯỚNG DẪN LẤY CODE
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>HƯỚNG DẪN LẤY CODE</span>
         </button>
       </section>
 
@@ -69,10 +95,10 @@
           <span>Xem video</span>
         </h2>
 
-        <div class="task-image-wrap">
+        <div id="imageZoomWrap" class="task-image-wrap" title="Bấm để phóng to ảnh">
           <img id="taskImage" src="<%= task.imageUrl %>" alt="Ảnh hướng dẫn tìm video YouTube" />
         </div>
-        <p class="image-caption">Chú ý đúng ảnh</p>
+        <p class="image-caption">Chú ý đúng ảnh (bấm vào ảnh để phóng to)</p>
 
         <div class="channel-tip">
           Gợi ý: Hãy bấm <strong>Like</strong> video và <strong>Đăng ký</strong> kênh
@@ -84,9 +110,14 @@
           để ủng hộ tác giả.
         </div>
 
-        <div id="countdownBox" class="alert alert-info status-banner">
-          <span id="countdownIcon" class="status-icon">i</span>
-          <span id="countdownText">Vui lòng xem video tối thiểu: còn <%= remainingWaitSeconds %> giây</span>
+        <div id="countdownBox" class="alert alert-info status-banner" style="flex-direction:column; align-items:stretch;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span id="countdownIcon" class="status-icon">i</span>
+            <span id="countdownText">Đang chờ xem video: còn <%= remainingWaitSeconds %> giây</span>
+          </div>
+          <div class="progress-track">
+            <div id="countdownProgress" class="progress-fill"></div>
+          </div>
         </div>
       </section>
 
@@ -106,7 +137,8 @@
         />
 
         <button id="verifyBtn" type="button" class="btn btn-verify" <%= remainingWaitSeconds > 0 ? 'disabled' : '' %>>
-          <%= remainingWaitSeconds > 0 ? `Vui lòng xem video (${remainingWaitSeconds}s)` : 'XÁC MINH HOÀN THÀNH NHIỆM VỤ' %>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
+          <span id="verifyBtnText"><%= remainingWaitSeconds > 0 ? `Vui lòng xem video (${remainingWaitSeconds}s)` : 'XÁC MINH HOÀN THÀNH NHIỆM VỤ' %></span>
         </button>
 
         <div id="verifyMsg" class="alert verify-msg hidden">
@@ -114,6 +146,8 @@
           <span id="verifyText"></span>
         </div>
       </section>
+
+      <p class="card-footer-note">Hệ thống xác minh tự động · Bảo mật liên kết</p>
     </main>
   </div>
 
@@ -156,6 +190,17 @@
     </div>
   </div>
 
-  <script src="/js/go.js?v=3"></script>
+  <!-- Popup Phóng to ảnh -->
+  <div id="imageModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-box" style="max-width:680px; padding:12px;">
+      <div class="modal-head" style="margin-bottom:8px;">
+        <span class="modal-title" style="font-size:0.95rem;">Ảnh hướng dẫn tìm video</span>
+        <button id="closeImageX" type="button" class="modal-close-x" aria-label="Đóng">&times;</button>
+      </div>
+      <img id="zoomedImg" src="<%= task.imageUrl %>" alt="Ảnh phóng to" style="width:100%; height:auto; border-radius:10px; display:block;" />
+    </div>
+  </div>
+
+  <script src="/js/go.js?v=4"></script>
 </body>
 </html>
