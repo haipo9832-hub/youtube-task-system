@@ -38,10 +38,10 @@ CREATE TABLE IF NOT EXISTS links (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Kho nhiệm vụ của từng link
+-- Kho nhiệm vụ (link_id NULL = dùng chung cho mọi link rút gọn)
 CREATE TABLE IF NOT EXISTS tasks_pool (
   id SERIAL PRIMARY KEY,
-  link_id INTEGER NOT NULL REFERENCES links(id) ON DELETE CASCADE,
+  link_id INTEGER REFERENCES links(id) ON DELETE CASCADE,
   channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
   keyword TEXT NOT NULL,
   image_url TEXT NOT NULL,

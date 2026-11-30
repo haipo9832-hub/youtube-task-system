@@ -241,6 +241,64 @@
 
         <% if (activeTab === 'links') { %>
           <!-- TAB QUẢN LÝ LINK RÚT GỌN (GIỐNG LAYMA.NET) -->
+          <% if (newShortUrl) { %>
+            <div class="alert alert-success" style="justify-content:space-between; flex-wrap:wrap; gap:10px;">
+              <div>
+                <span class="status-icon">✓</span>
+                <strong>Link rút gọn mới của bạn:</strong>
+                <a href="<%= newShortUrl %>" target="_blank" style="color:#15803d; font-weight:700; margin-left:6px;"><%= newShortUrl %></a>
+              </div>
+              <button type="button" class="btn btn-copy btn-sm js-copy-link" data-url="<%= newShortUrl %>">Copy ngay</button>
+            </div>
+          <% } %>
+
+          <section class="admin-panel">
+            <h2>Rút gọn link mới</h2>
+            <form method="POST" action="<%= adminBasePath %>/links">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+              <input type="hidden" id="lk_id" name="id" value="" />
+              <div class="admin-grid">
+                <div class="form-group">
+                  <label>Link Gốc (MediaFire, Drive, v.v.)</label>
+                  <input id="lk_target" type="url" name="target_url" class="input-dark" placeholder="https://www.mediafire.com/..." required />
+                </div>
+                <div class="form-group">
+                  <label>Link vượt <%= defaultBypassUrl ? '(Để trống = dùng mặc định)' : '(VD: https://layma.net/xxxxx)' %></label>
+                  <input
+                    id="lk_bypass"
+                    type="url"
+                    name="bypass_url"
+                    class="input-dark"
+                    placeholder="<%= defaultBypassUrl ? 'Mặc định: ' + defaultBypassUrl : 'https://layma.net/xxxxx' %>"
+                    <%= defaultBypassUrl ? '' : 'required' %>
+                  />
+                </div>
+                <div class="form-group">
+                  <label>Slug tuỳ chỉnh (để trống = tự tạo mã ngắn)</label>
+                  <input id="lk_slug" type="text" name="slug" class="input-dark" placeholder="Để trống để tự random..." />
+                </div>
+                <div class="form-group">
+                  <label>Tiêu đề hiển thị (tuỳ chọn)</label>
+                  <input id="lk_title" type="text" name="title" class="input-dark" placeholder="VD: Tải File APK..." />
+                </div>
+                <div class="form-group">
+                  <label>Chờ xem video (giây)</label>
+                  <input id="lk_wait" type="number" name="wait_seconds" class="input-dark" value="45" min="0" required />
+                </div>
+                <div class="form-group">
+                  <label>Chờ vượt link tối thiểu (giây)</label>
+                  <input id="lk_bypass_min" type="number" name="bypass_min_seconds" class="input-dark" value="10" min="0" required />
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; gap:14px;">
+                <label style="display:flex; align-items:center; gap:6px;">
+                  <input id="lk_active" type="checkbox" name="is_active" checked /> Đang bật
+                </label>
+                <button id="lk_submit" type="submit" class="btn btn-glow btn-sm">RÚT GỌN LINK</button>
+              </div>
+            </form>
+          </section>
+
           <section class="admin-panel">
             <h2>Quản lý liên kết</h2>
             <form method="GET" action="<%= adminBasePath %>" class="search-row">
@@ -273,7 +331,7 @@
                   <% if (links.length === 0) { %>
                     <tr>
                       <td colspan="5" style="text-align:center; color:var(--muted); padding:20px;">
-                        Chưa có liên kết nào. Hãy tạo link mới ở khung bên dưới.
+                        Chưa có liên kết nào. Hãy dán Link Gốc ở khung trên để rút gọn ngay.
                       </td>
                     </tr>
                   <% } %>
@@ -287,7 +345,6 @@
                             class="btn btn-copy btn-sm js-copy-link"
                             data-url="<%= fullGoUrl %>"
                           >Copy link</button>
-                          <a href="<%= adminBasePath %>?tab=tasks&link_id=<%= l.id %>" class="btn btn-secondary btn-sm">Kho NV</a>
                           <button
                             type="button"
                             class="btn btn-secondary btn-sm js-edit-link"
@@ -331,46 +388,6 @@
                 </tbody>
               </table>
             </div>
-          </section>
-
-          <section class="admin-panel">
-            <h2>Tạo / Sửa Link Rút Gọn</h2>
-            <form method="POST" action="<%= adminBasePath %>/links">
-              <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-              <input type="hidden" id="lk_id" name="id" value="" />
-              <div class="admin-grid">
-                <div class="form-group">
-                  <label>Slug (đường dẫn /go/&lt;slug&gt;)</label>
-                  <input id="lk_slug" type="text" name="slug" class="input-dark" placeholder="vd: tai-tool-2026" required />
-                </div>
-                <div class="form-group">
-                  <label>Tiêu đề hiển thị</label>
-                  <input id="lk_title" type="text" name="title" class="input-dark" placeholder="VD: Bộ công cụ tối ưu..." />
-                </div>
-                <div class="form-group">
-                  <label>Link Gốc (Liên kết đích thật)</label>
-                  <input id="lk_target" type="url" name="target_url" class="input-dark" placeholder="https://www.mediafire.com/..." required />
-                </div>
-                <div class="form-group">
-                  <label>Link vượt (VD: https://layma.net/xxxxx)</label>
-                  <input id="lk_bypass" type="url" name="bypass_url" class="input-dark" placeholder="https://layma.net/xxxxx" required />
-                </div>
-                <div class="form-group">
-                  <label>Thời gian chờ xem video (giây)</label>
-                  <input id="lk_wait" type="number" name="wait_seconds" class="input-dark" value="45" min="0" required />
-                </div>
-                <div class="form-group">
-                  <label>Thời gian vượt link tối thiểu (giây)</label>
-                  <input id="lk_bypass_min" type="number" name="bypass_min_seconds" class="input-dark" value="10" min="0" required />
-                </div>
-              </div>
-              <div style="display:flex; align-items:center; gap:14px;">
-                <label style="display:flex; align-items:center; gap:6px;">
-                  <input id="lk_active" type="checkbox" name="is_active" checked /> Đang bật
-                </label>
-                <button id="lk_submit" type="submit" class="btn btn-glow btn-sm">Lưu Link</button>
-              </div>
-            </form>
           </section>
         <% } %>
 
@@ -463,11 +480,12 @@
               <input type="hidden" id="tk_id" name="id" value="" />
               <div class="admin-grid">
                 <div class="form-group">
-                  <label>Thuộc Link (Slug)</label>
-                  <select id="tk_link_id" name="link_id" class="input-dark" required>
+                  <label>Áp dụng cho Link</label>
+                  <select id="tk_link_id" name="link_id" class="input-dark">
+                    <option value="">-- Dùng chung cho mọi Link (Khuyên dùng) --</option>
                     <% links.forEach((l) => { %>
                       <option value="<%= l.id %>" <%= selectedLinkId === l.id ? 'selected' : '' %>>
-                        /go/<%= l.slug %> <%= l.title ? '- ' + l.title : '' %>
+                        Chỉ riêng /go/<%= l.slug %> <%= l.title ? '- ' + l.title : '' %>
                       </option>
                     <% }) %>
                   </select>
@@ -543,7 +561,13 @@
                   <% tasks.forEach((t) => { %>
                     <tr>
                       <td><img src="<%= t.image_url %>" alt="thumb" class="thumb-preview" /></td>
-                      <td><code>/go/<%= t.link_slug %></code></td>
+                      <td>
+                        <% if (t.link_slug) { %>
+                          <code>/go/<%= t.link_slug %></code>
+                        <% } else { %>
+                          <span class="badge-on">Dùng chung</span>
+                        <% } %>
+                      </td>
                       <td><%= t.channel_name %></td>
                       <td><strong><%= t.keyword %></strong></td>
                       <td><code><%= (t.valid_codes || []).join(', ') %></code></td>
@@ -599,6 +623,10 @@
                 <div class="form-group">
                   <label>Tiêu đề trang nhiệm vụ</label>
                   <input type="text" name="site_title" class="input-dark" value="<%= siteTitle %>" required />
+                </div>
+                <div class="form-group">
+                  <label>Link vượt mặc định (VD: https://layma.net/xxxxx)</label>
+                  <input type="url" name="default_bypass_url" class="input-dark" value="<%= defaultBypassUrl %>" placeholder="https://layma.net/xxxxx" />
                 </div>
                 <div class="form-group">
                   <label>Đổi mật khẩu Admin (để trống nếu giữ nguyên)</label>

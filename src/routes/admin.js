@@ -138,6 +138,7 @@ function adminRedirect(req, res, { tab = 'stats', msg = '', err = '', extra = ''
 router.get('/', requireAdmin, async (req, res) => {
   const csrfToken = ensureCsrfToken(req, res);
   const siteTitle = await getSetting('site_title', 'HỆ THỐNG SEO YOUTUBE');
+  const defaultBypassUrl = await getSetting('default_bypass_url', '');
   const baseUrl = (process.env.BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
   const selectedLinkId = req.query.link_id ? Number(req.query.link_id) : null;
   const activeTab = ['stats', 'channels', 'links', 'tasks', 'settings'].includes(req.query.tab)
@@ -145,6 +146,7 @@ router.get('/', requireAdmin, async (req, res) => {
     : 'stats';
   const range = ['today', '7d', '30d', 'all'].includes(req.query.range) ? req.query.range : '7d';
   const searchQuery = (req.query.q || '').trim();
+  const newShortUrl = (req.query.new_url || '').trim();
   const flash = req.query.msg || '';
   const flashErr = req.query.err || '';
 
@@ -174,7 +176,7 @@ router.get('/', requireAdmin, async (req, res) => {
         `SELECT t.*, c.name AS channel_name, l.slug AS link_slug
          FROM tasks_pool t
          INNER JOIN channels c ON c.id = t.channel_id
-         INNER JOIN links l ON l.id = t.link_id
+         LEFT JOIN links l ON l.id = t.link_id
          ${selectedLinkId ? 'WHERE t.link_id = $1' : ''}
          ORDER BY t.id DESC`,
         selectedLinkId ? [selectedLinkId] : []
@@ -215,7 +217,7 @@ router.get('/', requireAdmin, async (req, res) => {
           COUNT(e.id) FILTER (WHERE e.event_type = 'return_success' ${eventTimeFilter})::int AS return_success,
           COUNT(e.id) FILTER (WHERE e.event_type = 'download' ${eventTimeFilter})::int AS downloads
         FROM tasks_pool t
-        INNER JOIN links l ON l.id = t.link_id
+        LEFT JOIN links l ON l.id = t.link_id
         INNER JOIN channels c ON c.id = t.channel_id
         LEFT JOIN events e ON e.task_id = t.id
         GROUP BY t.id, l.slug, c.name
@@ -243,12 +245,14 @@ router.get('/', requireAdmin, async (req, res) => {
 
   res.render('admin', {
     siteTitle,
+    defaultBypassUrl,
     adminUser: (req.session && req.session.adminUser) || "admin",
     baseUrl,
     csrfToken,
     activeTab,
     range,
     searchQuery,
+    newShortUrl,
     summary,
     dbCounts: dbCountsRes.rows[0] || { events_count: 0, keys_count: 0, assignments_count: 0 },
     channels: channelsRes.rows,
@@ -265,9 +269,16 @@ router.get('/', requireAdmin, async (req, res) => {
 
 // === CÀI ĐẶT CHUNG ===
 router.post('/settings', requireAdmin, verifyCsrf, async (req, res) => {
-  const { site_title, new_password } = req.body;
+  const { site_title, default_bypass_url, new_password } = req.body;
   if (site_title && site_title.trim()) {
     await setSetting('site_title', site_title.trim());
+  }
+  if (typeof default_bypass_url === 'string') {
+    const cleanBypass = default_bypass_url.trim();
+    if (cleanBypass && !isValidHttpUrl(cleanBypass)) {
+      return adminRedirect(req, res, { tab: 'settings', err: 'Link vượt mặc định phải là URL http/https hợp lệ.' });
+    }
+    await setSetting('default_bypass_url', cleanBypass);
   }
   if (new_password && new_password.trim().length >= 6) {
     const hash = await bcrypt.hash(new_password.trim(), 10);
@@ -328,21 +339,31 @@ router.post('/channels/:id/delete', requireAdmin, verifyCsrf, async (req, res) =
 // === QUẢN LÝ LINK (SLUG) ===
 router.post('/links', requireAdmin, verifyCsrf, async (req, res) => {
   const { id, slug, title, target_url, bypass_url, wait_seconds, bypass_min_seconds, is_active } = req.body;
-  const cleanSlug = String(slug || '')
+  let cleanSlug = String(slug || '')
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9-_]/g, '-');
 
-  if (!cleanSlug || !isValidHttpUrl(target_url) || !isValidHttpUrl(bypass_url)) {
+  if (!cleanSlug) {
+    cleanSlug = generateRandomToken(5).replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toLowerCase();
+  }
+
+  let finalBypass = String(bypass_url || '').trim();
+  if (!finalBypass) {
+    finalBypass = await getSetting('default_bypass_url', '');
+  }
+
+  if (!isValidHttpUrl(target_url) || !isValidHttpUrl(finalBypass)) {
     return adminRedirect(req, res, {
       tab: 'links',
-      err: 'Slug, Liên kết đích và Link vượt phải hợp lệ (http/https).',
+      err: 'Link Gốc phải hợp lệ (http/https) và phải có Link vượt (hoặc cài Link vượt mặc định trong Cài đặt).',
     });
   }
 
   const waitSec = Math.max(0, parseInt(wait_seconds, 10) || 45);
   const bypassMinSec = Math.max(0, parseInt(bypass_min_seconds, 10) || 10);
   const active = is_active === 'on' || is_active === 'true' || is_active === '1';
+  const baseUrl = (process.env.BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
 
   try {
     if (id) {
@@ -351,7 +372,7 @@ router.post('/links', requireAdmin, verifyCsrf, async (req, res) => {
          SET slug = $1, title = $2, target_url = $3, bypass_url = $4,
              wait_seconds = $5, bypass_min_seconds = $6, is_active = $7, updated_at = NOW()
          WHERE id = $8`,
-        [cleanSlug, (title || '').trim(), target_url.trim(), bypass_url.trim(), waitSec, bypassMinSec, active, Number(id)]
+        [cleanSlug, (title || '').trim(), target_url.trim(), finalBypass, waitSec, bypassMinSec, active, Number(id)]
       );
       return adminRedirect(req, res, { tab: 'links', msg: 'Đã cập nhật link.' });
     }
@@ -359,9 +380,13 @@ router.post('/links', requireAdmin, verifyCsrf, async (req, res) => {
     await pool.query(
       `INSERT INTO links (slug, title, target_url, bypass_url, wait_seconds, bypass_min_seconds, is_active)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [cleanSlug, (title || '').trim(), target_url.trim(), bypass_url.trim(), waitSec, bypassMinSec, active]
+      [cleanSlug, (title || '').trim(), target_url.trim(), finalBypass, waitSec, bypassMinSec, active]
     );
-    return adminRedirect(req, res, { tab: 'links', msg: 'Đã tạo link mới.' });
+    return adminRedirect(req, res, {
+      tab: 'links',
+      msg: 'Đã rút gọn link thành công!',
+      extra: `new_url=${encodeURIComponent(`${baseUrl}/go/${cleanSlug}`)}`,
+    });
   } catch (err) {
     return adminRedirect(req, res, { tab: 'links', err: 'Slug đã tồn tại hoặc lỗi DB: ' + err.message });
   }
@@ -401,10 +426,12 @@ router.post('/tasks', requireAdmin, uploadImage.single('image_file'), verifyCsrf
     finalImageUrl = `/uploads/${req.file.filename}`;
   }
 
-  if (!link_id || !channel_id || !keyword || !keyword.trim() || !finalImageUrl || codes.length === 0) {
+  const parsedLinkId = link_id && String(link_id).trim() !== '' ? Number(link_id) : null;
+
+  if (!channel_id || !keyword || !keyword.trim() || !finalImageUrl || codes.length === 0) {
     return adminRedirect(req, res, {
       tab: 'tasks',
-      err: 'Vui lòng nhập đủ: Link, Kênh, Từ khoá, Ảnh minh hoạ và ít nhất 1 Code.',
+      err: 'Vui lòng nhập đủ: Kênh, Từ khoá, Ảnh minh hoạ và ít nhất 1 Code.',
     });
   }
 
@@ -420,7 +447,7 @@ router.post('/tasks', requireAdmin, uploadImage.single('image_file'), verifyCsrf
            is_active = $10, updated_at = NOW()
        WHERE id = $11`,
       [
-        Number(link_id),
+        parsedLinkId,
         Number(channel_id),
         keyword.trim(),
         finalImageUrl,
@@ -441,7 +468,7 @@ router.post('/tasks', requireAdmin, uploadImage.single('image_file'), verifyCsrf
        (link_id, channel_id, keyword, image_url, video_id, valid_codes, hint_timestamp, weight, daily_limit, is_active)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
     [
-      Number(link_id),
+      parsedLinkId,
       Number(channel_id),
       keyword.trim(),
       finalImageUrl,
@@ -572,12 +599,12 @@ router.post('/backup/import', requireAdmin, uploadBackup.single('backup_file'), 
 
     if (Array.isArray(data.tasks_pool)) {
       for (const t of data.tasks_pool) {
-        const newLinkId = linkMap.get(t.link_id);
+        const newLinkId = t.link_id ? linkMap.get(t.link_id) || null : null;
         const newChannelId = channelMap.get(t.channel_id);
-        if (!newLinkId || !newChannelId) continue;
+        if (!newChannelId) continue;
 
         const existTask = await client.query(
-          'SELECT id FROM tasks_pool WHERE link_id = $1 AND keyword = $2 LIMIT 1',
+          'SELECT id FROM tasks_pool WHERE link_id IS NOT DISTINCT FROM $1 AND keyword = $2 LIMIT 1',
           [newLinkId, t.keyword]
         );
         if (existTask.rows.length > 0) {

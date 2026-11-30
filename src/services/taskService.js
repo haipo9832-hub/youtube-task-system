@@ -44,7 +44,7 @@ async function pickBalancedTask({ linkId, excludeTaskId = null }) {
      FROM tasks_pool t
      INNER JOIN channels c ON c.id = t.channel_id
      LEFT JOIN assignments a ON a.task_id = t.id
-     WHERE t.link_id = $1
+     WHERE (t.link_id IS NULL OR t.link_id = $1)
        AND t.is_active = TRUE
        AND c.is_active = TRUE
      GROUP BY t.id, c.id`,
@@ -114,40 +114,13 @@ async function assignTask({ linkId, visitorId, ipHash, ipPrefix, uaHash, isRerol
 }
 
 async function getOrCreateAssignment({ link, visitorId, ipHash, ipPrefix, uaHash }) {
-  const existing = await pool.query(
-    `SELECT
-       a.*,
-       t.keyword, t.image_url, t.video_id, t.valid_codes, t.hint_timestamp, t.channel_id,
-       c.name AS channel_name, c.url AS channel_url
-     FROM assignments a
-     INNER JOIN tasks_pool t ON t.id = a.task_id
-     INNER JOIN channels c ON c.id = t.channel_id
-     WHERE a.visitor_id = $1
-       AND a.link_id = $2
-       AND a.expires_at > NOW()
-     LIMIT 1`,
+  const prevRes = await pool.query(
+    'SELECT task_id FROM assignments WHERE visitor_id = $1 AND link_id = $2 LIMIT 1',
     [visitorId, link.id]
   );
+  const excludeTaskId = prevRes.rows.length > 0 ? prevRes.rows[0].task_id : null;
 
-  if (existing.rows.length > 0) {
-    const row = existing.rows[0];
-    return {
-      assignment: row,
-      task: {
-        id: row.task_id,
-        channel_id: row.channel_id,
-        channel_name: row.channel_name,
-        channel_url: row.channel_url,
-        keyword: row.keyword,
-        image_url: row.image_url,
-        video_id: row.video_id,
-        valid_codes: row.valid_codes,
-        hint_timestamp: row.hint_timestamp,
-      },
-      isNew: false,
-    };
-  }
-
+  // Mỗi lần tải / reload trang đều random nhiệm vụ khác trong kho chung
   const created = await assignTask({
     linkId: link.id,
     visitorId,
@@ -155,6 +128,7 @@ async function getOrCreateAssignment({ link, visitorId, ipHash, ipPrefix, uaHash
     ipPrefix,
     uaHash,
     isReroll: false,
+    excludeTaskId,
   });
 
   if (!created) return null;

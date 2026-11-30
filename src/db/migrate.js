@@ -8,7 +8,9 @@ async function runMigration() {
   const sql = fs.readFileSync(schemaPath, 'utf8');
   console.log('[Migrate] Đang chạy migration tạo bảng PostgreSQL...');
   await pool.query(sql);
-  console.log('[Migrate] Hoàn tất tạo bảng.');
+  // Đảm bảo DB cũ cũng cho phép tasks_pool.link_id = NULL (kho dùng chung)
+  await pool.query('ALTER TABLE tasks_pool ALTER COLUMN link_id DROP NOT NULL');
+  console.log('[Migrate] Hoàn tất tạo/cập nhật bảng.');
 }
 
 if (require.main === module) {
