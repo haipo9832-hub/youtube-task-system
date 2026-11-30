@@ -135,6 +135,7 @@ router.get('/', requireAdmin, async (req, res) => {
     ? req.query.tab
     : 'stats';
   const range = ['today', '7d', '30d', 'all'].includes(req.query.range) ? req.query.range : '7d';
+  const searchQuery = (req.query.q || '').trim();
   const flash = req.query.msg || '';
   const flashErr = req.query.err || '';
 
@@ -150,7 +151,16 @@ router.get('/', requireAdmin, async (req, res) => {
   const [channelsRes, linksRes, tasksRes, slugStatsRes, channelStatsRes, taskStatsRes, dbCountsRes] =
     await Promise.all([
       pool.query('SELECT * FROM channels ORDER BY id DESC'),
-      pool.query('SELECT * FROM links ORDER BY id DESC'),
+      pool.query(
+        `SELECT l.*,
+                COUNT(e.id) FILTER (WHERE e.event_type = 'visit')::int AS clicks
+         FROM links l
+         LEFT JOIN events e ON e.link_id = l.id
+         ${searchQuery ? 'WHERE l.target_url ILIKE $1 OR l.slug ILIKE $1 OR l.title ILIKE $1' : ''}
+         GROUP BY l.id
+         ORDER BY l.id DESC`,
+        searchQuery ? [`%${searchQuery}%`] : []
+      ),
       pool.query(
         `SELECT t.*, c.name AS channel_name, l.slug AS link_slug
          FROM tasks_pool t
@@ -228,6 +238,7 @@ router.get('/', requireAdmin, async (req, res) => {
     csrfToken,
     activeTab,
     range,
+    searchQuery,
     summary,
     dbCounts: dbCountsRes.rows[0] || { events_count: 0, keys_count: 0, assignments_count: 0 },
     channels: channelsRes.rows,
