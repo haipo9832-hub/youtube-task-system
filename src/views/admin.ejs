@@ -14,8 +14,13 @@
     <header class="admin-topbar">
       <div>
         <h1 class="site-title" style="font-size:1.2rem; text-align:left;">QUẢN TRỊ: <%= siteTitle %></h1>
-        <p style="font-size:0.82rem; color:var(--muted);">
-          Link quay về cấu hình ở Link vượt: <code><%= baseUrl %>/return</code> (hoặc <code><%= baseUrl %>/return?k=&lt;session_key&gt;</code>)
+        <p style="font-size:0.84rem; color:var(--muted); margin-top:4px; display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+          <span>Link quay về cấu hình ở Link vượt: <code><%= baseUrl %>/return</code></span>
+          <button
+            type="button"
+            class="btn btn-copy btn-sm js-copy-link"
+            data-url="<%= baseUrl %>/return"
+          >Copy link /return</button>
         </p>
       </div>
       <div class="inline-actions">
