@@ -23,8 +23,12 @@ services:
           property: connectionString
       - key: SESSION_SECRET
         generateValue: true
+      - key: ADMIN_USERNAME
+        sync: false
       - key: ADMIN_PASSWORD
-        value: admin123
+        sync: false
+      - key: ADMIN_PATH
+        value: /admin
       - key: BASE_URL
         sync: false
       - key: UPLOAD_DIR

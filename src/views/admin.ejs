@@ -35,29 +35,29 @@
       </div>
 
       <nav class="sidebar-nav" aria-label="Menu quản trị">
-        <a href="/admin?tab=stats&range=<%= range %>" class="sidebar-link <%= activeTab === 'stats' ? 'active' : '' %>">
+        <a href="<%= adminBasePath %>?tab=stats&range=<%= range %>" class="sidebar-link <%= activeTab === 'stats' ? 'active' : '' %>">
           <span>Thống kê</span>
         </a>
-        <a href="/admin?tab=links" class="sidebar-link <%= activeTab === 'links' ? 'active' : '' %>">
+        <a href="<%= adminBasePath %>?tab=links" class="sidebar-link <%= activeTab === 'links' ? 'active' : '' %>">
           <span>Link Rút Gọn</span>
           <span class="sidebar-count"><%= links.length %></span>
         </a>
-        <a href="/admin?tab=tasks" class="sidebar-link <%= activeTab === 'tasks' ? 'active' : '' %>">
+        <a href="<%= adminBasePath %>?tab=tasks" class="sidebar-link <%= activeTab === 'tasks' ? 'active' : '' %>">
           <span>Kho Nhiệm Vụ</span>
           <span class="sidebar-count"><%= tasks.length %></span>
         </a>
-        <a href="/admin?tab=channels" class="sidebar-link <%= activeTab === 'channels' ? 'active' : '' %>">
+        <a href="<%= adminBasePath %>?tab=channels" class="sidebar-link <%= activeTab === 'channels' ? 'active' : '' %>">
           <span>Kênh YouTube</span>
           <span class="sidebar-count"><%= channels.length %></span>
         </a>
-        <a href="/admin?tab=settings" class="sidebar-link <%= activeTab === 'settings' ? 'active' : '' %>">
+        <a href="<%= adminBasePath %>?tab=settings" class="sidebar-link <%= activeTab === 'settings' ? 'active' : '' %>">
           <span>Cài đặt &amp; Dữ liệu</span>
         </a>
       </nav>
 
       <div style="margin-top:16px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.08); display:flex; flex-direction:column; gap:8px;">
-        <a href="/admin/backup/export" class="btn btn-secondary btn-sm" style="justify-content:center;">Xuất Backup JSON</a>
-        <form method="POST" action="/admin/logout">
+        <a href="<%= adminBasePath %>/backup/export" class="btn btn-secondary btn-sm" style="justify-content:center;">Xuất Backup JSON</a>
+        <form method="POST" action="<%= adminBasePath %>/logout">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
           <button type="submit" class="btn btn-danger btn-sm btn-full">Đăng xuất</button>
         </form>
@@ -75,7 +75,7 @@
 
         <div class="inline-actions" style="align-items:center;">
           <span style="font-size:0.82rem; color:var(--muted);">
-            Link quay về: <code><%= baseUrl %>/return</code>
+            Tài khoản: <strong><%= adminUser %></strong> · Link quay về: <code><%= baseUrl %>/return</code>
           </span>
           <button
             type="button"
@@ -104,10 +104,10 @@
           <div class="stats-toolbar">
             <strong style="font-size:0.95rem; color:var(--text);">Bộ lọc thời gian:</strong>
             <div class="filter-pills">
-              <a href="/admin?tab=stats&range=today" class="filter-pill <%= range === 'today' ? 'active' : '' %>">Hôm nay</a>
-              <a href="/admin?tab=stats&range=7d" class="filter-pill <%= range === '7d' ? 'active' : '' %>">7 ngày qua</a>
-              <a href="/admin?tab=stats&range=30d" class="filter-pill <%= range === '30d' ? 'active' : '' %>">30 ngày qua</a>
-              <a href="/admin?tab=stats&range=all" class="filter-pill <%= range === 'all' ? 'active' : '' %>">Tất cả</a>
+              <a href="<%= adminBasePath %>?tab=stats&range=today" class="filter-pill <%= range === 'today' ? 'active' : '' %>">Hôm nay</a>
+              <a href="<%= adminBasePath %>?tab=stats&range=7d" class="filter-pill <%= range === '7d' ? 'active' : '' %>">7 ngày qua</a>
+              <a href="<%= adminBasePath %>?tab=stats&range=30d" class="filter-pill <%= range === '30d' ? 'active' : '' %>">30 ngày qua</a>
+              <a href="<%= adminBasePath %>?tab=stats&range=all" class="filter-pill <%= range === 'all' ? 'active' : '' %>">Tất cả</a>
             </div>
           </div>
 
@@ -243,7 +243,7 @@
           <!-- TAB QUẢN LÝ LINK RÚT GỌN (GIỐNG LAYMA.NET) -->
           <section class="admin-panel">
             <h2>Quản lý liên kết</h2>
-            <form method="GET" action="/admin" class="search-row">
+            <form method="GET" action="<%= adminBasePath %>" class="search-row">
               <input type="hidden" name="tab" value="links" />
               <input
                 type="text"
@@ -254,7 +254,7 @@
               />
               <button type="submit" class="btn btn-secondary" style="min-width:80px;">Tìm</button>
               <% if (searchQuery) { %>
-                <a href="/admin?tab=links" class="btn btn-secondary">Xoá lọc</a>
+                <a href="<%= adminBasePath %>?tab=links" class="btn btn-secondary">Xoá lọc</a>
               <% } %>
             </form>
 
@@ -287,7 +287,7 @@
                             class="btn btn-copy btn-sm js-copy-link"
                             data-url="<%= fullGoUrl %>"
                           >Copy link</button>
-                          <a href="/admin?tab=tasks&link_id=<%= l.id %>" class="btn btn-secondary btn-sm">Kho NV</a>
+                          <a href="<%= adminBasePath %>?tab=tasks&link_id=<%= l.id %>" class="btn btn-secondary btn-sm">Kho NV</a>
                           <button
                             type="button"
                             class="btn btn-secondary btn-sm js-edit-link"
@@ -300,11 +300,11 @@
                             data-bypass-min="<%= l.bypass_min_seconds %>"
                             data-active="<%= l.is_active %>"
                           >Sửa</button>
-                          <form method="POST" action="/admin/links/<%= l.id %>/toggle">
+                          <form method="POST" action="<%= adminBasePath %>/links/<%= l.id %>/toggle">
                             <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                             <button type="submit" class="btn btn-secondary btn-sm"><%= l.is_active ? 'Tắt' : 'Bật' %></button>
                           </form>
-                          <form method="POST" action="/admin/links/<%= l.id %>/delete" class="js-confirm-delete">
+                          <form method="POST" action="<%= adminBasePath %>/links/<%= l.id %>/delete" class="js-confirm-delete">
                             <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                             <button type="submit" class="btn btn-danger btn-sm">Xoá</button>
                           </form>
@@ -335,7 +335,7 @@
 
           <section class="admin-panel">
             <h2>Tạo / Sửa Link Rút Gọn</h2>
-            <form method="POST" action="/admin/links">
+            <form method="POST" action="<%= adminBasePath %>/links">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
               <input type="hidden" id="lk_id" name="id" value="" />
               <div class="admin-grid">
@@ -378,7 +378,7 @@
           <!-- TAB QUẢN LÝ KÊNH -->
           <section class="admin-panel">
             <h2>Thêm / Sửa Kênh YouTube</h2>
-            <form method="POST" action="/admin/channels" class="admin-grid" style="margin-bottom:0;">
+            <form method="POST" action="<%= adminBasePath %>/channels" class="admin-grid" style="margin-bottom:0;">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
               <input type="hidden" id="ch_id" name="id" value="" />
               <div class="form-group">
@@ -432,11 +432,11 @@
                             data-url="<%= c.url %>"
                             data-active="<%= c.is_active %>"
                           >Sửa</button>
-                          <form method="POST" action="/admin/channels/<%= c.id %>/toggle">
+                          <form method="POST" action="<%= adminBasePath %>/channels/<%= c.id %>/toggle">
                             <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                             <button type="submit" class="btn btn-secondary btn-sm"><%= c.is_active ? 'Tắt' : 'Bật' %></button>
                           </form>
-                          <form method="POST" action="/admin/channels/<%= c.id %>/delete" class="js-confirm-delete">
+                          <form method="POST" action="<%= adminBasePath %>/channels/<%= c.id %>/delete" class="js-confirm-delete">
                             <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                             <button type="submit" class="btn btn-danger btn-sm">Xoá</button>
                           </form>
@@ -455,10 +455,10 @@
           <section class="admin-panel">
             <h2>Thêm / Sửa Nhiệm Vụ <%= selectedLinkId ? '(Đang lọc theo Link #' + selectedLinkId + ')' : '' %></h2>
             <% if (selectedLinkId) { %>
-              <p style="margin-bottom:10px;"><a href="/admin?tab=tasks" style="color:var(--accent); font-weight:600;">Xem tất cả nhiệm vụ</a></p>
+              <p style="margin-bottom:10px;"><a href="<%= adminBasePath %>?tab=tasks" style="color:var(--accent); font-weight:600;">Xem tất cả nhiệm vụ</a></p>
             <% } %>
 
-            <form method="POST" action="/admin/tasks?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data">
+            <form method="POST" action="<%= adminBasePath %>/tasks?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data">
               <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
               <input type="hidden" id="tk_id" name="id" value="" />
               <div class="admin-grid">
@@ -571,11 +571,11 @@
                             data-limit="<%= t.daily_limit %>"
                             data-active="<%= t.is_active %>"
                           >Sửa</button>
-                          <form method="POST" action="/admin/tasks/<%= t.id %>/toggle">
+                          <form method="POST" action="<%= adminBasePath %>/tasks/<%= t.id %>/toggle">
                             <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                             <button type="submit" class="btn btn-secondary btn-sm"><%= t.is_active ? 'Tắt' : 'Bật' %></button>
                           </form>
-                          <form method="POST" action="/admin/tasks/<%= t.id %>/delete" class="js-confirm-delete">
+                          <form method="POST" action="<%= adminBasePath %>/tasks/<%= t.id %>/delete" class="js-confirm-delete">
                             <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                             <button type="submit" class="btn btn-danger btn-sm">Xoá</button>
                           </form>
@@ -594,7 +594,7 @@
           <div class="admin-grid">
             <section class="admin-panel">
               <h2>Cài đặt chung</h2>
-              <form method="POST" action="/admin/settings">
+              <form method="POST" action="<%= adminBasePath %>/settings">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                 <div class="form-group">
                   <label>Tiêu đề trang nhiệm vụ</label>
@@ -613,7 +613,7 @@
               <p style="font-size:0.86rem; color:var(--muted); margin-bottom:12px;">
                 Khôi phục Kênh, Link và Kho nhiệm vụ từ file backup đã xuất trước đó.
               </p>
-              <form method="POST" action="/admin/backup/import?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data">
+              <form method="POST" action="<%= adminBasePath %>/backup/import?_csrf=<%= encodeURIComponent(csrfToken) %>" enctype="multipart/form-data">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                 <div class="form-group">
                   <input type="file" name="backup_file" accept=".json,application/json" class="input-dark" required />
@@ -629,7 +629,7 @@
                 <strong><%= dbCounts.keys_count %></strong> session keys ·
                 <strong><%= dbCounts.assignments_count %></strong> assignments.
               </p>
-              <form method="POST" action="/admin/cleanup">
+              <form method="POST" action="<%= adminBasePath %>/cleanup">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                 <div class="form-group">
                   <label>Xoá log sự kiện cũ hơn</label>

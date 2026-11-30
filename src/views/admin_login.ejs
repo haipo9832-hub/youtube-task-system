@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Đăng nhập Admin - <%= siteTitle %></title>
+  <title>Đăng nhập - <%= siteTitle %></title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -18,21 +18,35 @@
       </header>
 
       <% if (error) { %>
-        <div class="alert alert-error"><%= error %></div>
+        <div class="alert alert-error">
+          <span class="status-icon">!</span>
+          <span><%= error %></span>
+        </div>
       <% } %>
 
-      <form method="POST" action="/admin/login">
+      <form method="POST" action="<%= adminBasePath %>/login">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
         <div class="form-group">
-          <label for="password">Mật khẩu Admin</label>
+          <label for="username">Tài khoản</label>
+          <input
+            id="username"
+            name="username"
+            type="text"
+            class="input-dark"
+            placeholder="Nhập tài khoản..."
+            required
+            autofocus
+          />
+        </div>
+        <div class="form-group">
+          <label for="password">Mật khẩu</label>
           <input
             id="password"
             name="password"
             type="password"
             class="input-dark"
-            placeholder="Nhập mật khẩu quản trị..."
+            placeholder="Nhập mật khẩu..."
             required
-            autofocus
           />
         </div>
         <button type="submit" class="btn btn-glow btn-full" style="margin-top:10px;">

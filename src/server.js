@@ -65,8 +65,14 @@ const uploadDir = path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd()
 app.use('/uploads', express.static(uploadDir, { maxAge: '7d' }));
 app.use(express.static(path.join(process.cwd(), 'public'), { maxAge: '1d' }));
 
+const adminBasePath = '/' + String(process.env.ADMIN_PATH || '/admin').replace(/^\/+|\/+$/g, '');
+app.use((req, res, next) => {
+  res.locals.adminBasePath = adminBasePath;
+  next();
+});
+
 app.use('/', publicRoutes);
-app.use('/admin', adminRoutes);
+app.use(adminBasePath, adminRoutes);
 
 app.use((req, res) => {
   res.status(404).render('error', {

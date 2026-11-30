@@ -57,26 +57,31 @@ function requireAdmin(req, res, next) {
   if (req.session && req.session.isAdmin === true) {
     return next();
   }
-  return res.redirect('/admin/login');
+  return res.redirect(`${req.baseUrl || '/admin'}/login`);
 }
 
-async function verifyAdminPassword(plainPassword) {
+async function verifyAdminCredentials(username, plainPassword) {
+  const dbUsername = await getSetting('admin_username', '');
+  const expectedUsername = (dbUsername || process.env.ADMIN_USERNAME || 'admin').trim();
+  if (String(username || '').trim() !== expectedUsername) {
+    return { ok: false, username: expectedUsername };
+  }
+
   const dbHash = await getSetting('admin_password_hash', '');
+  let passOk = false;
   if (dbHash) {
-    return bcrypt.compare(plainPassword, dbHash);
+    passOk = await bcrypt.compare(plainPassword, dbHash);
+  } else if (process.env.ADMIN_PASSWORD_HASH) {
+    passOk = await bcrypt.compare(plainPassword, process.env.ADMIN_PASSWORD_HASH);
+  } else if (process.env.ADMIN_PASSWORD) {
+    passOk = plainPassword === process.env.ADMIN_PASSWORD;
   }
-  if (process.env.ADMIN_PASSWORD_HASH) {
-    return bcrypt.compare(plainPassword, process.env.ADMIN_PASSWORD_HASH);
-  }
-  if (process.env.ADMIN_PASSWORD) {
-    return plainPassword === process.env.ADMIN_PASSWORD;
-  }
-  return false;
+  return { ok: passOk, username: expectedUsername };
 }
 
 router.get('/login', async (req, res) => {
   if (req.session && req.session.isAdmin) {
-    return res.redirect('/admin');
+    return res.redirect(req.baseUrl || '/admin');
   }
   const csrfToken = ensureCsrfToken(req, res);
   const siteTitle = await getSetting('site_title', 'HỆ THỐNG SEO YOUTUBE');
@@ -84,16 +89,17 @@ router.get('/login', async (req, res) => {
 });
 
 router.post('/login', loginLimiter, verifyCsrf, async (req, res) => {
+  const username = String((req.body && req.body.username) || '');
   const password = String((req.body && req.body.password) || '');
   const siteTitle = await getSetting('site_title', 'HỆ THỐNG SEO YOUTUBE');
   const csrfToken = ensureCsrfToken(req, res);
 
-  const ok = await verifyAdminPassword(password);
-  if (!ok) {
+  const auth = await verifyAdminCredentials(username, password);
+  if (!auth.ok) {
     return res.status(401).render('admin_login', {
       siteTitle,
       csrfToken,
-      error: 'Mật khẩu không đúng.',
+      error: 'Tài khoản hoặc mật khẩu không đúng.',
     });
   }
 
@@ -106,24 +112,27 @@ router.post('/login', loginLimiter, verifyCsrf, async (req, res) => {
       });
     }
     req.session.isAdmin = true;
-    res.redirect('/admin');
+    req.session.adminUser = auth.username;
+    res.redirect(req.baseUrl || '/admin');
   });
 });
 
 router.post('/logout', requireAdmin, verifyCsrf, (req, res) => {
+  const base = req.baseUrl || '/admin';
   req.session.destroy(() => {
-    res.redirect('/admin/login');
+    res.redirect(`${base}/login`);
   });
 });
 
-function adminRedirect(res, { tab = 'stats', msg = '', err = '', extra = '' } = {}) {
+function adminRedirect(req, res, { tab = 'stats', msg = '', err = '', extra = '' } = {}) {
   const params = new URLSearchParams();
   if (tab) params.set('tab', tab);
   if (msg) params.set('msg', msg);
   if (err) params.set('err', err);
   let qs = params.toString();
   if (extra) qs += (qs ? '&' : '') + extra;
-  return res.redirect('/admin' + (qs ? '?' + qs : ''));
+  const base = req.baseUrl || '/admin';
+  return res.redirect(base + (qs ? '?' + qs : ''));
 }
 
 router.get('/', requireAdmin, async (req, res) => {
@@ -234,6 +243,7 @@ router.get('/', requireAdmin, async (req, res) => {
 
   res.render('admin', {
     siteTitle,
+    adminUser: (req.session && req.session.adminUser) || "admin",
     baseUrl,
     csrfToken,
     activeTab,
@@ -263,9 +273,9 @@ router.post('/settings', requireAdmin, verifyCsrf, async (req, res) => {
     const hash = await bcrypt.hash(new_password.trim(), 10);
     await setSetting('admin_password_hash', hash);
   } else if (new_password && new_password.trim().length > 0 && new_password.trim().length < 6) {
-    return adminRedirect(res, { tab: 'settings', err: 'Mật khẩu mới phải từ 6 ký tự trở lên.' });
+    return adminRedirect(req, res, { tab: 'settings', err: 'Mật khẩu mới phải từ 6 ký tự trở lên.' });
   }
-  adminRedirect(res, { tab: 'settings', msg: 'Đã lưu cài đặt.' });
+  adminRedirect(req, res, { tab: 'settings', msg: 'Đã lưu cài đặt.' });
 });
 
 // === DỌN DỮ LIỆU LOG CŨ ===
@@ -277,14 +287,14 @@ router.post('/cleanup', requireAdmin, verifyCsrf, async (req, res) => {
     pool.query("DELETE FROM assignments WHERE expires_at < NOW() - INTERVAL '7 days'"),
   ]);
   const msg = `Đã dọn ${evRes.rowCount} log sự kiện (> ${days} ngày), ${skRes.rowCount} session_keys hết hạn và ${asRes.rowCount} assignments cũ.`;
-  adminRedirect(res, { tab: 'settings', msg });
+  adminRedirect(req, res, { tab: 'settings', msg });
 });
 
 // === QUẢN LÝ KÊNH ===
 router.post('/channels', requireAdmin, verifyCsrf, async (req, res) => {
   const { id, name, url, is_active } = req.body;
   if (!name || !name.trim()) {
-    return adminRedirect(res, { tab: 'channels', err: 'Tên kênh không được để trống.' });
+    return adminRedirect(req, res, { tab: 'channels', err: 'Tên kênh không được để trống.' });
   }
   const active = is_active === 'on' || is_active === 'true' || is_active === '1';
 
@@ -293,26 +303,26 @@ router.post('/channels', requireAdmin, verifyCsrf, async (req, res) => {
       'UPDATE channels SET name = $1, url = $2, is_active = $3, updated_at = NOW() WHERE id = $4',
       [name.trim(), (url || '').trim(), active, Number(id)]
     );
-    return adminRedirect(res, { tab: 'channels', msg: 'Đã cập nhật kênh.' });
+    return adminRedirect(req, res, { tab: 'channels', msg: 'Đã cập nhật kênh.' });
   }
 
   await pool.query(
     'INSERT INTO channels (name, url, is_active) VALUES ($1, $2, $3)',
     [name.trim(), (url || '').trim(), active]
   );
-  adminRedirect(res, { tab: 'channels', msg: 'Đã thêm kênh mới.' });
+  adminRedirect(req, res, { tab: 'channels', msg: 'Đã thêm kênh mới.' });
 });
 
 router.post('/channels/:id/toggle', requireAdmin, verifyCsrf, async (req, res) => {
   await pool.query('UPDATE channels SET is_active = NOT is_active, updated_at = NOW() WHERE id = $1', [
     Number(req.params.id),
   ]);
-  adminRedirect(res, { tab: 'channels', msg: 'Đã đổi trạng thái kênh.' });
+  adminRedirect(req, res, { tab: 'channels', msg: 'Đã đổi trạng thái kênh.' });
 });
 
 router.post('/channels/:id/delete', requireAdmin, verifyCsrf, async (req, res) => {
   await pool.query('DELETE FROM channels WHERE id = $1', [Number(req.params.id)]);
-  adminRedirect(res, { tab: 'channels', msg: 'Đã xoá kênh.' });
+  adminRedirect(req, res, { tab: 'channels', msg: 'Đã xoá kênh.' });
 });
 
 // === QUẢN LÝ LINK (SLUG) ===
@@ -324,7 +334,7 @@ router.post('/links', requireAdmin, verifyCsrf, async (req, res) => {
     .replace(/[^a-z0-9-_]/g, '-');
 
   if (!cleanSlug || !isValidHttpUrl(target_url) || !isValidHttpUrl(bypass_url)) {
-    return adminRedirect(res, {
+    return adminRedirect(req, res, {
       tab: 'links',
       err: 'Slug, Liên kết đích và Link vượt phải hợp lệ (http/https).',
     });
@@ -343,7 +353,7 @@ router.post('/links', requireAdmin, verifyCsrf, async (req, res) => {
          WHERE id = $8`,
         [cleanSlug, (title || '').trim(), target_url.trim(), bypass_url.trim(), waitSec, bypassMinSec, active, Number(id)]
       );
-      return adminRedirect(res, { tab: 'links', msg: 'Đã cập nhật link.' });
+      return adminRedirect(req, res, { tab: 'links', msg: 'Đã cập nhật link.' });
     }
 
     await pool.query(
@@ -351,9 +361,9 @@ router.post('/links', requireAdmin, verifyCsrf, async (req, res) => {
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [cleanSlug, (title || '').trim(), target_url.trim(), bypass_url.trim(), waitSec, bypassMinSec, active]
     );
-    return adminRedirect(res, { tab: 'links', msg: 'Đã tạo link mới.' });
+    return adminRedirect(req, res, { tab: 'links', msg: 'Đã tạo link mới.' });
   } catch (err) {
-    return adminRedirect(res, { tab: 'links', err: 'Slug đã tồn tại hoặc lỗi DB: ' + err.message });
+    return adminRedirect(req, res, { tab: 'links', err: 'Slug đã tồn tại hoặc lỗi DB: ' + err.message });
   }
 });
 
@@ -361,12 +371,12 @@ router.post('/links/:id/toggle', requireAdmin, verifyCsrf, async (req, res) => {
   await pool.query('UPDATE links SET is_active = NOT is_active, updated_at = NOW() WHERE id = $1', [
     Number(req.params.id),
   ]);
-  adminRedirect(res, { tab: 'links', msg: 'Đã đổi trạng thái link.' });
+  adminRedirect(req, res, { tab: 'links', msg: 'Đã đổi trạng thái link.' });
 });
 
 router.post('/links/:id/delete', requireAdmin, verifyCsrf, async (req, res) => {
   await pool.query('DELETE FROM links WHERE id = $1', [Number(req.params.id)]);
-  adminRedirect(res, { tab: 'links', msg: 'Đã xoá link.' });
+  adminRedirect(req, res, { tab: 'links', msg: 'Đã xoá link.' });
 });
 
 // === QUẢN LÝ KHO NHIỆM VỤ ===
@@ -392,7 +402,7 @@ router.post('/tasks', requireAdmin, uploadImage.single('image_file'), verifyCsrf
   }
 
   if (!link_id || !channel_id || !keyword || !keyword.trim() || !finalImageUrl || codes.length === 0) {
-    return adminRedirect(res, {
+    return adminRedirect(req, res, {
       tab: 'tasks',
       err: 'Vui lòng nhập đủ: Link, Kênh, Từ khoá, Ảnh minh hoạ và ít nhất 1 Code.',
     });
@@ -423,7 +433,7 @@ router.post('/tasks', requireAdmin, uploadImage.single('image_file'), verifyCsrf
         Number(id),
       ]
     );
-    return adminRedirect(res, { tab: 'tasks', msg: 'Đã cập nhật nhiệm vụ.' });
+    return adminRedirect(req, res, { tab: 'tasks', msg: 'Đã cập nhật nhiệm vụ.' });
   }
 
   await pool.query(
@@ -444,19 +454,19 @@ router.post('/tasks', requireAdmin, uploadImage.single('image_file'), verifyCsrf
     ]
   );
 
-  adminRedirect(res, { tab: 'tasks', msg: 'Đã thêm nhiệm vụ vào kho.' });
+  adminRedirect(req, res, { tab: 'tasks', msg: 'Đã thêm nhiệm vụ vào kho.' });
 });
 
 router.post('/tasks/:id/toggle', requireAdmin, verifyCsrf, async (req, res) => {
   await pool.query('UPDATE tasks_pool SET is_active = NOT is_active, updated_at = NOW() WHERE id = $1', [
     Number(req.params.id),
   ]);
-  adminRedirect(res, { tab: 'tasks', msg: 'Đã đổi trạng thái nhiệm vụ.' });
+  adminRedirect(req, res, { tab: 'tasks', msg: 'Đã đổi trạng thái nhiệm vụ.' });
 });
 
 router.post('/tasks/:id/delete', requireAdmin, verifyCsrf, async (req, res) => {
   await pool.query('DELETE FROM tasks_pool WHERE id = $1', [Number(req.params.id)]);
-  adminRedirect(res, { tab: 'tasks', msg: 'Đã xoá nhiệm vụ.' });
+  adminRedirect(req, res, { tab: 'tasks', msg: 'Đã xoá nhiệm vụ.' });
 });
 
 // === XUẤT / NHẬP BACKUP JSON ===
@@ -484,14 +494,14 @@ router.get('/backup/export', requireAdmin, async (req, res) => {
 
 router.post('/backup/import', requireAdmin, uploadBackup.single('backup_file'), verifyCsrf, async (req, res) => {
   if (!req.file) {
-    return res.redirect('/admin?err=' + encodeURIComponent('Vui lòng chọn file JSON backup.'));
+    return res.redirect((req.baseUrl || "/admin") + "?err=" + encodeURIComponent('Vui lòng chọn file JSON backup.'));
   }
 
   let data;
   try {
     data = JSON.parse(req.file.buffer.toString('utf8'));
   } catch {
-    return res.redirect('/admin?err=' + encodeURIComponent('File JSON không hợp lệ.'));
+    return res.redirect((req.baseUrl || "/admin") + "?err=" + encodeURIComponent('File JSON không hợp lệ.'));
   }
 
   const client = await pool.connect();
@@ -611,10 +621,10 @@ router.post('/backup/import', requireAdmin, uploadBackup.single('backup_file'), 
     }
 
     await client.query('COMMIT');
-    adminRedirect(res, { tab: 'settings', msg: 'Đã nhập backup thành công!' });
+    adminRedirect(req, res, { tab: 'settings', msg: 'Đã nhập backup thành công!' });
   } catch (err) {
     await client.query('ROLLBACK');
-    adminRedirect(res, { tab: 'settings', err: 'Lỗi khi nhập backup: ' + err.message });
+    adminRedirect(req, res, { tab: 'settings', err: 'Lỗi khi nhập backup: ' + err.message });
   } finally {
     client.release();
   }
